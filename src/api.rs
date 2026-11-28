@@ -200,6 +200,8 @@ pub(crate) async fn categories(State(index): State<Arc<RwLock<Index>>>) -> Json<
     })
 }
 
+const MAX_BATCH: usize = 1000;
+
 #[derive(Deserialize)]
 pub(crate) struct IngestRequest {
     articles: Vec<serde_json::Value>,
@@ -237,6 +239,16 @@ pub(crate) async fn ingest(
     body: Result<Json<IngestRequest>, JsonRejection>,
 ) -> Result<Json<IngestResponse>, (StatusCode, ApiError)> {
     let Json(request) = body.map_err(|rejection| {
+        if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            return (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                ApiError {
+                    code: "body_too_large",
+                    message: "body exceeds the 2 MB limit; split the batch into smaller requests"
+                        .into(),
+                },
+            );
+        }
         (
             StatusCode::BAD_REQUEST,
             ApiError {
@@ -245,6 +257,18 @@ pub(crate) async fn ingest(
             },
         )
     })?;
+    let n = request.articles.len();
+    if n > MAX_BATCH {
+        return Err((
+            StatusCode::PAYLOAD_TOO_LARGE,
+            ApiError {
+                code: "batch_too_large",
+                message: format!(
+                    "a batch holds at most {MAX_BATCH} articles, got {n}; split it into smaller batches"
+                ),
+            },
+        ));
+    }
     let parsed: Vec<_> = request.articles.into_iter().map(parse_article).collect();
 
     let mut index = index.write().expect("index lock poisoned");

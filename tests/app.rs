@@ -384,3 +384,26 @@ async fn malformed_ingest_body_is_bad_request() {
     assert!(content_type.unwrap().starts_with("application/json"));
     assert_eq!(body["code"], "invalid_body");
 }
+
+#[tokio::test]
+async fn batch_above_limit_is_refused_whole() {
+    let app = sample_app();
+    let batch = |n: usize| {
+        let articles: Vec<Value> = (0..n).map(|_| article_json("Glimmerfax story")).collect();
+        serde_json::json!({ "articles": articles })
+    };
+    let (status, content_type, body) = post(app.clone(), "/articles", &batch(1001)).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert!(content_type.unwrap().starts_with("application/json"));
+    assert_eq!(body["code"], "batch_too_large");
+    assert!(body["message"].as_str().unwrap().contains("1000"));
+
+    let (_, _, found) = send(app.clone(), "/search?q=glimmerfax").await;
+    assert_eq!(found["pagination"]["total"], 0);
+
+    let (status, _, body) = post(app, "/articles", &batch(1000)).await;
+    assert_eq!(status, StatusCode::OK);
+    let results = body["results"].as_array().unwrap();
+    assert_eq!(results.len(), 1000);
+    assert!(results.iter().all(|r| r["status"] == "inserted"));
+}
