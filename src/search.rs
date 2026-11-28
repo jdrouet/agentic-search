@@ -1,4 +1,6 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+
+use uuid::Uuid;
 
 use crate::index::{Document, Index};
 use crate::tokenize::tokenize;
@@ -112,6 +114,181 @@ pub fn search_filtered<'a>(
         })
         .collect();
     SearchResults { hits, total }
+}
+
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+pub(crate) struct SearchParams {
+    /// Search terms, required and non-empty.
+    #[schemars(required)]
+    q: Option<String>,
+    /// Results per page, default 10, max 50.
+    limit: Option<usize>,
+    /// Results to skip. Use pagination.next_offset.
+    offset: Option<usize>,
+    /// Earliest date, YYYY-MM-DD, inclusive.
+    since: Option<String>,
+    /// Latest date, YYYY-MM-DD, inclusive.
+    until: Option<String>,
+    /// Exact category, case-insensitive. See list_categories.
+    category: Option<String>,
+    /// relevance (default) or date, newest first.
+    #[schemars(with = "Option<Sort>")]
+    sort: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct SearchResponse {
+    results: Vec<SearchResult>,
+    pagination: Pagination,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct SearchResult {
+    id: Uuid,
+    url: String,
+    headline: String,
+    source: String,
+    short_description: String,
+    category: String,
+    authors: String,
+    date: String,
+    score: f64,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct ArticleResponse {
+    id: Uuid,
+    url: String,
+    headline: String,
+    source: String,
+    short_description: String,
+    category: String,
+    authors: String,
+    date: String,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct Pagination {
+    limit: usize,
+    offset: usize,
+    total: usize,
+    next_offset: Option<usize>,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct Categories {
+    categories: Vec<String>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct Error {
+    pub(crate) code: &'static str,
+    pub(crate) message: String,
+}
+
+fn present(value: &Option<String>) -> Option<&str> {
+    value.as_deref().filter(|s| !s.is_empty())
+}
+
+fn date_param<'a>(name: &str, value: &'a Option<String>) -> Result<Option<&'a str>, Error> {
+    match present(value) {
+        Some(d) if !crate::load::is_date(d) => Err(Error {
+            code: "invalid_parameter",
+            message: format!("{name} must be a date as YYYY-MM-DD, got {d:?}"),
+        }),
+        d => Ok(d),
+    }
+}
+
+fn sort_param(value: &Option<String>) -> Result<Sort, Error> {
+    match value.as_deref() {
+        None | Some("relevance") => Ok(Sort::Relevance),
+        Some("date") => Ok(Sort::Date),
+        Some(s) => Err(Error {
+            code: "invalid_parameter",
+            message: format!("sort must be relevance or date, got {s:?}"),
+        }),
+    }
+}
+
+pub(crate) fn query(index: &Index, params: &SearchParams) -> Result<SearchResponse, Error> {
+    let sort = sort_param(&params.sort)?;
+    let q = params.q.as_deref().map(str::trim).unwrap_or_default();
+    if q.is_empty() {
+        return Err(Error {
+            code: "empty_query",
+            message: "q must be a non-empty search query".into(),
+        });
+    }
+    let since = date_param("since", &params.since)?;
+    let until = date_param("until", &params.until)?;
+    let category = present(&params.category);
+    let limit = params.limit.unwrap_or(10).clamp(1, 50);
+    let offset = params.offset.unwrap_or(0);
+
+    let filters = Filters {
+        since,
+        until,
+        category,
+    };
+    let found = search_filtered(index, q, &filters, sort, limit, offset);
+    let results = found
+        .hits
+        .iter()
+        .map(|hit| {
+            let article = &hit.doc.article;
+            SearchResult {
+                id: hit.doc.id,
+                url: article.link.clone(),
+                headline: article.headline.clone(),
+                source: article.source(),
+                short_description: article.short_description.clone(),
+                category: article.category.clone(),
+                authors: article.authors.clone(),
+                date: article.date.clone(),
+                score: hit.score,
+            }
+        })
+        .collect();
+    let total = found.total;
+    Ok(SearchResponse {
+        results,
+        pagination: Pagination {
+            limit,
+            offset,
+            total,
+            next_offset: (offset.saturating_add(limit) < total).then(|| offset + limit),
+        },
+    })
+}
+
+pub(crate) fn article(index: &Index, id: Uuid) -> Result<ArticleResponse, Error> {
+    let doc = index.document_by_id(id).ok_or_else(|| Error {
+        code: "article_not_found",
+        message: format!("no article with id {id}"),
+    })?;
+    let article = &doc.article;
+    Ok(ArticleResponse {
+        id: doc.id,
+        url: article.link.clone(),
+        headline: article.headline.clone(),
+        source: article.source(),
+        short_description: article.short_description.clone(),
+        category: article.category.clone(),
+        authors: article.authors.clone(),
+        date: article.date.clone(),
+    })
+}
+
+pub(crate) fn categories(index: &Index) -> Categories {
+    // ponytail: O(n) scan per call, cache in Index if it shows up in profiles
+    let distinct: BTreeSet<&str> = (0..index.len())
+        .map(|i| index.document(i as u32).article.category.as_str())
+        .filter(|c| !c.is_empty())
+        .collect();
+    Categories {
+        categories: distinct.into_iter().map(String::from).collect(),
+    }
 }
 
 #[cfg(test)]
@@ -248,5 +425,44 @@ mod tests {
         let r = search_filtered(&index, "cat", &Filters::default(), Sort::Date, 10, 0);
         // same date: shorter headline scores higher, then earlier insert first
         assert_eq!(links(&r), ["1", "3", "4", "2", "0"]);
+    }
+
+    #[test]
+    fn query_and_article_validate_input() {
+        let index = index(&[("cat", "dog")]);
+        let params =
+            |q: Option<&str>, since: Option<&str>, sort: Option<&str>, limit| SearchParams {
+                q: q.map(Into::into),
+                limit,
+                offset: None,
+                since: since.map(Into::into),
+                until: None,
+                category: None,
+                sort: sort.map(Into::into),
+            };
+        let code = |p: SearchParams| query(&index, &p).err().unwrap().code;
+        assert_eq!(code(params(None, None, None, None)), "empty_query");
+        assert_eq!(code(params(Some("  "), None, None, None)), "empty_query");
+        assert_eq!(
+            code(params(Some("cat"), Some("2022/01/01"), None, None)),
+            "invalid_parameter"
+        );
+        let bad_sort = query(&index, &params(Some("cat"), None, Some("newest"), None))
+            .err()
+            .unwrap();
+        assert_eq!(bad_sort.code, "invalid_parameter");
+        for word in ["sort", "relevance", "date"] {
+            assert!(bad_sort.message.contains(word));
+        }
+        assert_eq!(
+            code(params(None, None, Some("newest"), None)),
+            "invalid_parameter"
+        );
+        let clamped = query(&index, &params(Some("cat"), None, None, Some(100))).unwrap();
+        assert_eq!(clamped.pagination.limit, 50);
+        assert_eq!(
+            article(&index, uuid::Uuid::new_v4()).err().unwrap().code,
+            "article_not_found"
+        );
     }
 }

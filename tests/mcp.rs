@@ -163,6 +163,11 @@ async fn invalid_arguments_are_tool_errors() {
             json!({"q": "x", "since": "2022/01/01"}),
             "invalid_parameter",
         ),
+        (
+            "search_news",
+            json!({"q": "x", "sort": "bogus"}),
+            "invalid_parameter",
+        ),
         ("get_article", json!({"id": missing}), "article_not_found"),
     ];
     for (name, args, code) in code_cases {
@@ -181,11 +186,6 @@ async fn invalid_arguments_are_tool_errors() {
             "search_news",
             json!({"q": "x", "limit": "abc"}),
             "failed to deserialize parameters",
-        ),
-        (
-            "search_news",
-            json!({"q": "x", "sort": "bogus"}),
-            "relevance",
         ),
         ("get_article", json!({"id": "nope"}), "UUID"),
     ];

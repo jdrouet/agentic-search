@@ -10,8 +10,9 @@ use rmcp::{ServerHandler, tool, tool_handler, tool_router};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::api::{self, SearchParams};
+use crate::api;
 use crate::index::Index;
+use crate::search::SearchParams;
 
 #[derive(Clone)]
 pub(crate) struct News {
