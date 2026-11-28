@@ -114,10 +114,19 @@ async fn empty_query_is_bad_request() {
 
 #[tokio::test]
 async fn malformed_limit_is_bad_request() {
-    let (status, content_type, body) = get("/search?q=trump&limit=abc").await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert!(content_type.unwrap().starts_with("application/json"));
-    assert_eq!(body["code"], "invalid_parameter");
+    for (query, name) in [
+        ("limit=abc", "limit"),
+        ("offset=abc", "offset"),
+        ("limit=-1", "limit"),
+    ] {
+        let (status, content_type, body) = get(&format!("/search?q=trump&{query}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+        assert!(content_type.unwrap().starts_with("application/json"));
+        assert_eq!(body["code"], "invalid_parameter", "{query}");
+        let message = body["message"].as_str().unwrap();
+        let expected = format!("{name} must be a non-negative integer");
+        assert!(message.contains(&expected), "{query}: {message}");
+    }
 }
 
 #[tokio::test]

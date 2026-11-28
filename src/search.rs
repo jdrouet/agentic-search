@@ -122,9 +122,11 @@ pub(crate) struct SearchParams {
     #[schemars(required)]
     q: Option<String>,
     /// Results per page, default 10, max 50.
-    limit: Option<usize>,
+    #[schemars(with = "Option<usize>")]
+    limit: Option<serde_json::Value>,
     /// Results to skip. Use pagination.next_offset.
-    offset: Option<usize>,
+    #[schemars(with = "Option<usize>")]
+    offset: Option<serde_json::Value>,
     /// Earliest date, YYYY-MM-DD, inclusive.
     since: Option<String>,
     /// Latest date, YYYY-MM-DD, inclusive.
@@ -210,6 +212,22 @@ fn date_param<'a>(name: &str, value: &'a Option<String>) -> Result<Option<&'a st
     }
 }
 
+fn count_param(name: &str, value: &Option<serde_json::Value>) -> Result<Option<usize>, Error> {
+    use serde_json::Value;
+    let Some(v) = value.as_ref().filter(|v| !v.is_null()) else {
+        return Ok(None);
+    };
+    let parsed = match v {
+        Value::Number(n) => n.as_u64().and_then(|n| usize::try_from(n).ok()),
+        Value::String(s) => s.parse().ok(),
+        _ => None,
+    };
+    parsed.map(Some).ok_or_else(|| Error {
+        code: "invalid_parameter",
+        message: format!("{name} must be a non-negative integer, got {v}"),
+    })
+}
+
 fn sort_param(value: &Option<String>) -> Result<Sort, Error> {
     match value.as_deref() {
         None | Some("relevance") => Ok(Sort::Relevance),
@@ -233,8 +251,10 @@ pub(crate) fn query(index: &Index, params: &SearchParams) -> Result<SearchRespon
     let since = date_param("since", &params.since)?;
     let until = date_param("until", &params.until)?;
     let category = present(&params.category);
-    let limit = params.limit.unwrap_or(10).clamp(1, 50);
-    let offset = params.offset.unwrap_or(0);
+    let limit = count_param("limit", &params.limit)?
+        .unwrap_or(10)
+        .clamp(1, 50);
+    let offset = count_param("offset", &params.offset)?.unwrap_or(0);
 
     let filters = Filters {
         since,
@@ -448,8 +468,17 @@ mod tests {
             code(params(None, None, Some("newest"), None)),
             "invalid_parameter"
         );
-        let clamped = query(&index, &params(Some("cat"), None, None, Some(100))).unwrap();
+        let clamped = query(&index, &params(Some("cat"), None, None, Some(100.into()))).unwrap();
         assert_eq!(clamped.pagination.limit, 50);
+        let mut bad_offset = params(Some("cat"), None, None, None);
+        bad_offset.offset = Some("abc".into());
+        let bad_offset = query(&index, &bad_offset).err().unwrap();
+        assert_eq!(bad_offset.code, "invalid_parameter");
+        assert!(
+            bad_offset
+                .message
+                .contains("offset must be a non-negative integer")
+        );
         assert_eq!(
             article(&index, uuid::Uuid::new_v4()).err().unwrap().code,
             "article_not_found"
