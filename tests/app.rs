@@ -299,7 +299,7 @@ async fn post(app: axum::Router, uri: &str, body: &Value) -> (StatusCode, Option
 
 fn article_json(headline: &str) -> Value {
     serde_json::json!({
-        "link": "https://example.com/news/1",
+        "link": format!("https://example.com/news/{headline}"),
         "headline": headline,
         "short_description": "A short description",
         "category": "SCIENCE",
@@ -389,7 +389,9 @@ async fn malformed_ingest_body_is_bad_request() {
 async fn batch_above_limit_is_refused_whole() {
     let app = sample_app();
     let batch = |n: usize| {
-        let articles: Vec<Value> = (0..n).map(|_| article_json("Glimmerfax story")).collect();
+        let articles: Vec<Value> = (0..n)
+            .map(|i| article_json(&format!("Glimmerfax story {i}")))
+            .collect();
         serde_json::json!({ "articles": articles })
     };
     let (status, content_type, body) = post(app.clone(), "/articles", &batch(1001)).await;

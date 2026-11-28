@@ -140,8 +140,8 @@ mod tests {
     #[test]
     fn shared_term_gives_sorted_postings() {
         let mut index = Index::default();
-        index.insert(article("", "Election news election", "results"));
-        index.insert(article("", "Weather", "election day"));
+        index.insert(article("a", "Election news election", "results"));
+        index.insert(article("b", "Weather", "election day"));
 
         let p = index.postings("elect");
         assert_eq!(
@@ -168,8 +168,8 @@ mod tests {
         assert_eq!(index.avg_headline_len(), 0.0);
         assert!(index.is_empty());
 
-        let id = index.insert(article("", "one two three", "four"));
-        index.insert(article("", "five", "six seven"));
+        let id = index.insert(article("a", "one two three", "four"));
+        index.insert(article("b", "five", "six seven"));
 
         assert_eq!(index.len(), 2);
         assert_eq!(index.document(0).id, id);
@@ -182,8 +182,8 @@ mod tests {
     #[test]
     fn document_by_id_resolves_each_uuid() {
         let mut index = Index::default();
-        let a = index.insert(article("", "First", ""));
-        let b = index.insert(article("", "Second", ""));
+        let a = index.insert(article("a", "First", ""));
+        let b = index.insert(article("b", "Second", ""));
 
         assert_eq!(index.document_by_id(a).unwrap().article.headline, "First");
         assert_eq!(index.document_by_id(b).unwrap().article.headline, "Second");
