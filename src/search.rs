@@ -144,14 +144,8 @@ pub(crate) struct SearchResponse {
 
 #[derive(serde::Serialize)]
 pub(crate) struct SearchResult {
-    id: Uuid,
-    url: String,
-    headline: String,
-    source: String,
-    short_description: String,
-    category: String,
-    authors: String,
-    date: String,
+    #[serde(flatten)]
+    article: ArticleResponse,
     score: f64,
 }
 
@@ -165,6 +159,22 @@ pub(crate) struct ArticleResponse {
     category: String,
     authors: String,
     date: String,
+}
+
+impl From<&Document> for ArticleResponse {
+    fn from(doc: &Document) -> Self {
+        let article = &doc.article;
+        Self {
+            id: doc.id,
+            url: article.link.clone(),
+            headline: article.headline.clone(),
+            source: article.source(),
+            short_description: article.short_description.clone(),
+            category: article.category.clone(),
+            authors: article.authors.clone(),
+            date: article.date.clone(),
+        }
+    }
 }
 
 #[derive(serde::Serialize)]
@@ -235,19 +245,9 @@ pub(crate) fn query(index: &Index, params: &SearchParams) -> Result<SearchRespon
     let results = found
         .hits
         .iter()
-        .map(|hit| {
-            let article = &hit.doc.article;
-            SearchResult {
-                id: hit.doc.id,
-                url: article.link.clone(),
-                headline: article.headline.clone(),
-                source: article.source(),
-                short_description: article.short_description.clone(),
-                category: article.category.clone(),
-                authors: article.authors.clone(),
-                date: article.date.clone(),
-                score: hit.score,
-            }
+        .map(|hit| SearchResult {
+            article: hit.doc.into(),
+            score: hit.score,
         })
         .collect();
     let total = found.total;
@@ -267,17 +267,7 @@ pub(crate) fn article(index: &Index, id: Uuid) -> Result<ArticleResponse, Error>
         code: "article_not_found",
         message: format!("no article with id {id}"),
     })?;
-    let article = &doc.article;
-    Ok(ArticleResponse {
-        id: doc.id,
-        url: article.link.clone(),
-        headline: article.headline.clone(),
-        source: article.source(),
-        short_description: article.short_description.clone(),
-        category: article.category.clone(),
-        authors: article.authors.clone(),
-        date: article.date.clone(),
-    })
+    Ok(doc.into())
 }
 
 pub(crate) fn categories(index: &Index) -> Categories {
