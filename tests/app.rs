@@ -7,13 +7,17 @@ use axum::http::{Request, StatusCode, header};
 use serde_json::Value;
 use tower::ServiceExt;
 
-async fn get(uri: &str) -> (StatusCode, Option<String>, Value) {
+fn sample_app() -> axum::Router {
     let index = load(Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/data/sample.jsonl"
     )))
     .unwrap();
-    let response = agentic_search::app(index)
+    agentic_search::app(index)
+}
+
+async fn send(app: axum::Router, uri: &str) -> (StatusCode, Option<String>, Value) {
+    let response = app
         .oneshot(Request::get(uri).body(Body::empty()).unwrap())
         .await
         .unwrap();
@@ -25,6 +29,10 @@ async fn get(uri: &str) -> (StatusCode, Option<String>, Value) {
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     (status, content_type, body)
+}
+
+async fn get(uri: &str) -> (StatusCode, Option<String>, Value) {
+    send(sample_app(), uri).await
 }
 
 fn headlines(body: &Value) -> Vec<&str> {
