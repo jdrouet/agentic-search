@@ -267,6 +267,7 @@ The test fails if recall@10 drops below 0.79 or MRR below 0.85. The judgments ar
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
+scripts/check-mcp.sh
 ```
 
-CI runs the same three commands.
+CI runs the same four commands. `scripts/check-mcp.sh` starts the server and drives `/mcp` with the MCP inspector CLI. It needs Node 24.22.1 or later and `jq`, and reads the port from `PORT` (default 3917).
