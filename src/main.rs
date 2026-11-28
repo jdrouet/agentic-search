@@ -20,7 +20,10 @@ async fn main() -> std::io::Result<()> {
             EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,tower_http=debug".into()),
         )
         .init();
+    let index = agentic_search::load::load(&args.data)
+        .inspect_err(|err| tracing::error!(%err, "cannot load data"))?;
+    tracing::info!(articles = index.len(), data = %args.data.display(), "loaded");
     let listener = tokio::net::TcpListener::bind(args.addr).await?;
-    tracing::info!(addr = %listener.local_addr()?, data = %args.data.display(), "listening");
-    axum::serve(listener, agentic_search::app()).await
+    tracing::info!(addr = %listener.local_addr()?, "listening");
+    axum::serve(listener, agentic_search::app(index)).await
 }
