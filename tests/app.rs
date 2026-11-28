@@ -366,7 +366,7 @@ async fn invalid_articles_are_rejected_with_position() {
         (1, "invalid_schema", "date"),
         (2, "invalid_field", "headline"),
         (3, "invalid_field", "YYYY-MM-DD"),
-        (4, "invalid_schema", "schema"),
+        (4, "invalid_schema", "object"),
     ];
     for (i, code, word) in rejected {
         assert_eq!(results[i]["index"], i);
@@ -483,4 +483,31 @@ async fn rejected_resend_keeps_old_version() {
     assert_eq!(field(&found, "id"), [id]);
     let (_, _, none) = send(app, "/search?q=zonkulent").await;
     assert_eq!(none["pagination"]["total"], 0);
+}
+
+#[tokio::test]
+async fn invalid_schema_names_the_field() {
+    let app = sample_app();
+    for field in [
+        "link",
+        "headline",
+        "short_description",
+        "category",
+        "authors",
+        "date",
+    ] {
+        let mut missing = article_json("Schemafield headline");
+        missing.as_object_mut().unwrap().remove(field);
+        let mut number = article_json("Schemafield headline");
+        number[field] = 42.into();
+        for (article, expected) in [
+            (missing, format!("{field} is required")),
+            (number, format!("{field} must be a string")),
+        ] {
+            let result = post_one(&app, article).await;
+            assert_eq!(result["status"], "rejected", "{expected}");
+            assert_eq!(result["error"]["code"], "invalid_schema", "{expected}");
+            assert_eq!(result["error"]["message"], expected);
+        }
+    }
 }

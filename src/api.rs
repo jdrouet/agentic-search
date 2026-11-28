@@ -92,10 +92,32 @@ pub(crate) struct IngestResult {
 }
 
 fn parse_article(value: serde_json::Value) -> Result<Article, ApiError> {
-    let article: Article = serde_json::from_value(value).map_err(|e| ApiError {
+    const FIELDS: [&str; 6] = [
+        "link",
+        "headline",
+        "short_description",
+        "category",
+        "authors",
+        "date",
+    ];
+    let invalid = |message: String| ApiError {
         code: "invalid_schema",
-        message: format!("article must match the dataset schema: {e}"),
-    })?;
+        message,
+    };
+    let object = value
+        .as_object()
+        .ok_or_else(|| invalid("article must be a JSON object".into()))?;
+    for field in FIELDS {
+        match object.get(field) {
+            None => return Err(invalid(format!("{field} is required"))),
+            Some(v) if !v.is_string() => {
+                return Err(invalid(format!("{field} must be a string")));
+            }
+            Some(_) => {}
+        }
+    }
+    let article: Article = serde_json::from_value(value)
+        .map_err(|_| invalid("article must match the dataset schema".into()))?;
     crate::load::validate(&article).map_err(|message| ApiError {
         code: "invalid_field",
         message,
