@@ -43,6 +43,7 @@ pub struct Posting {
 pub struct Index {
     docs: Vec<Document>,
     postings: HashMap<String, Vec<Posting>>,
+    by_id: HashMap<Uuid, u32>,
     total_headline_len: u64,
     total_description_len: u64,
 }
@@ -72,6 +73,7 @@ impl Index {
         }
 
         let id = Uuid::new_v4();
+        self.by_id.insert(id, doc_id);
         self.total_headline_len += headline.len() as u64;
         self.total_description_len += description.len() as u64;
         self.docs.push(Document {
@@ -93,6 +95,10 @@ impl Index {
 
     pub fn document(&self, doc_id: u32) -> &Document {
         &self.docs[doc_id as usize]
+    }
+
+    pub fn document_by_id(&self, id: Uuid) -> Option<&Document> {
+        self.by_id.get(&id).map(|&doc_id| self.document(doc_id))
     }
 
     pub fn postings(&self, term: &str) -> &[Posting] {
@@ -171,6 +177,17 @@ mod tests {
         assert_eq!(index.document(0).description_len, 1);
         assert_eq!(index.avg_headline_len(), 2.0);
         assert_eq!(index.avg_description_len(), 1.5);
+    }
+
+    #[test]
+    fn document_by_id_resolves_each_uuid() {
+        let mut index = Index::default();
+        let a = index.insert(article("", "First", ""));
+        let b = index.insert(article("", "Second", ""));
+
+        assert_eq!(index.document_by_id(a).unwrap().article.headline, "First");
+        assert_eq!(index.document_by_id(b).unwrap().article.headline, "Second");
+        assert!(index.document_by_id(Uuid::new_v4()).is_none());
     }
 
     #[test]
