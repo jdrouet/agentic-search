@@ -6,12 +6,10 @@ The exercise is in [docs/brief.md](docs/brief.md) and the reasoning behind each 
 
 ## Requirements
 
-- Stable Rust. It was tested with rustc 1.95.0 and the crate uses edition 2024. No minimum supported Rust version is declared.
+- Stable Rust 1.89 or later (the `uuid` dependency requires it). It was tested with rustc 1.95.0.
 - `curl`, for the examples below.
 
 ## Run
-
-From the repo root:
 
 ```sh
 cargo run --release
@@ -193,7 +191,7 @@ curl -s -X POST http://127.0.0.1:3000/mcp -H 'Content-Type: application/json' -H
 {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"pagination\":{\"limit\":10,\"next_offset\":10,\"offset\":0,\"total\":50},\"results\":[{\"authors\":\"Kate Brumback, AP\",\"category\":\"POLITICS\",\"date\":\"2022-08-25\",\"headline\":\"Gov. Brian Kemp Fights Subpoena In Georgia Election Probe\", ...
 ```
 
-The server accepts only `Host` headers for `localhost` and `127.0.0.1`. If you bind `0.0.0.0` and connect through a LAN name or IP, `/mcp` answers `403 Forbidden`.
+The server accepts only `Host` headers for `localhost`, `127.0.0.1` and `::1`. If you bind `0.0.0.0` and connect through a LAN name or IP, `/mcp` answers `403 Forbidden`.
 
 ## Full dataset
 
@@ -226,7 +224,7 @@ This takes the file from 209,527 to 209,521 rows. The server logs `loaded articl
 | sample | 1,500 | 1,500 | 0.048 s | 7.4 MiB |
 | full (filtered) | 209,521 | 209,480 | 4.34 s | 211.5 MiB |
 
-How measured: Apple M4, 32 GiB, macOS 27.2.1, rustc 1.95.0, `cargo build --release`. The binary ran under `/usr/bin/time -l` (the macOS flag), and peak RSS is its "maximum resident set size". Ready is the wall time from launch to the `listening` log line, which includes reading, parsing, validating and indexing the file. Each dataset had one warm-up run, which is excluded, then five runs, all with a warm page cache.
+Measured on the author's machine: Apple M4, 32 GiB, macOS 27.2.1, rustc 1.95.0, `cargo build --release`. The binary ran under `/usr/bin/time -l` (the macOS flag), and peak RSS is its "maximum resident set size". Ready is the wall time from launch to the `listening` log line, which includes reading, parsing, validating and indexing the file. Each dataset had one warm-up run, which is excluded, then five runs, all with a warm page cache.
 
 Relevance: on `data/sample.jsonl`, 18 hand-judged queries (`tests/relevance.json`) give mean recall@10 0.848 and MRR 0.907. Reproduce with:
 
