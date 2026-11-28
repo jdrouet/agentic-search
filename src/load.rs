@@ -1,4 +1,3 @@
-use std::fmt::Display;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, ErrorKind};
 use std::path::Path;
@@ -44,21 +43,35 @@ pub(crate) fn is_date(date: &str) -> bool {
 pub fn load(path: &Path) -> io::Result<Index> {
     let file = File::open(path)
         .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
-    let invalid = |n: usize, err: &dyn Display| {
-        io::Error::new(
-            ErrorKind::InvalidData,
-            format!("{}:{n}: {err}", path.display()),
-        )
-    };
     let mut index = Index::default();
+    let mut skipped = 0usize;
     for (i, line) in BufReader::new(file).lines().enumerate() {
-        let line = line?;
+        let line = line
+            .map_err(|e| io::Error::new(e.kind(), format!("{}:{}: {e}", path.display(), i + 1)))?;
         if line.trim().is_empty() {
             continue;
         }
-        let article: Article = serde_json::from_str(&line).map_err(|e| invalid(i + 1, &e))?;
-        validate(&article).map_err(|e| invalid(i + 1, &e))?;
-        index.insert(article);
+        let parsed = serde_json::from_str::<Article>(&line)
+            .map_err(|e| e.to_string())
+            .and_then(|a| validate(&a).map(|()| a));
+        match parsed {
+            Ok(article) => {
+                index.insert(article);
+            }
+            Err(reason) => {
+                skipped += 1;
+                tracing::debug!(line = i + 1, %reason, "skipped invalid row");
+            }
+        }
+    }
+    if skipped > 0 {
+        tracing::warn!(skipped, data = %path.display(), "skipped invalid rows");
+    }
+    if index.is_empty() {
+        return Err(io::Error::new(
+            ErrorKind::InvalidData,
+            format!("{}: no valid row", path.display()),
+        ));
     }
     Ok(index)
 }
@@ -148,6 +161,37 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         assert_eq!(index.len(), 1);
         assert_eq!(index.document(0).article.headline, "Second");
+    }
+
+    fn row(link: &str, headline: &str) -> String {
+        format!(
+            r#"{{"link":"{link}","headline":"{headline}","category":"","short_description":"","authors":"","date":"2022-09-23"}}"#
+        )
+    }
+
+    #[test]
+    fn skips_invalid_rows() {
+        let path = std::env::temp_dir().join(format!("skip-rows-{}.jsonl", std::process::id()));
+        let content = format!(
+            "{}\n{}\n{{not json\n\n{}\n",
+            row("a", "A"),
+            row("b", ""),
+            row("c", "C")
+        );
+        std::fs::write(&path, content).unwrap();
+        let index = load(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(index.len(), 2);
+    }
+
+    #[test]
+    fn no_valid_row_is_an_error() {
+        let path = std::env::temp_dir().join(format!("no-valid-{}.jsonl", std::process::id()));
+        std::fs::write(&path, format!("{}\n", row("a", ""))).unwrap();
+        let err = load(&path).err().unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(err.kind(), ErrorKind::InvalidData);
+        assert!(err.to_string().contains("no valid row"));
     }
 
     #[test]
