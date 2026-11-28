@@ -44,13 +44,18 @@ pub struct Index {
     docs: Vec<Document>,
     postings: HashMap<String, Vec<Posting>>,
     by_id: HashMap<Uuid, u32>,
+    by_link: HashMap<String, u32>,
     total_headline_len: u64,
     total_description_len: u64,
 }
 
 impl Index {
     pub fn insert(&mut self, article: Article) -> Uuid {
-        let doc_id = self.docs.len() as u32;
+        let known = self.by_link.get(&article.link).copied();
+        if let Some(doc_id) = known {
+            self.remove_postings(doc_id);
+        }
+        let doc_id = known.unwrap_or(self.docs.len() as u32);
         let headline = tokenize(&article.headline);
         let description = tokenize(&article.short_description);
 
@@ -62,27 +67,59 @@ impl Index {
             tfs.entry(t).or_default().1 += 1;
         }
         for (term, (tf_headline, tf_description)) in tfs {
-            self.postings
-                .entry(term.to_owned())
-                .or_default()
-                .push(Posting {
+            let list = self.postings.entry(term.to_owned()).or_default();
+            let at = list.partition_point(|p| p.doc_id < doc_id);
+            list.insert(
+                at,
+                Posting {
                     doc_id,
                     tf_headline,
                     tf_description,
-                });
+                },
+            );
         }
 
-        let id = Uuid::new_v4();
-        self.by_id.insert(id, doc_id);
         self.total_headline_len += headline.len() as u64;
         self.total_description_len += description.len() as u64;
-        self.docs.push(Document {
+        let id = known.map_or_else(Uuid::new_v4, |d| self.docs[d as usize].id);
+        let doc = Document {
             id,
             article,
             headline_len: headline.len() as u32,
             description_len: description.len() as u32,
-        });
+        };
+        if known.is_some() {
+            self.docs[doc_id as usize] = doc;
+        } else {
+            self.by_id.insert(id, doc_id);
+            self.by_link.insert(doc.article.link.clone(), doc_id);
+            self.docs.push(doc);
+        }
         id
+    }
+
+    fn remove_postings(&mut self, doc_id: u32) {
+        let old = &self.docs[doc_id as usize];
+        self.total_headline_len -= u64::from(old.headline_len);
+        self.total_description_len -= u64::from(old.description_len);
+        let terms = tokenize(&old.article.headline)
+            .into_iter()
+            .chain(tokenize(&old.article.short_description));
+        for term in terms {
+            let Some(list) = self.postings.get_mut(&term) else {
+                continue;
+            };
+            if let Ok(at) = list.binary_search_by_key(&doc_id, |p| p.doc_id) {
+                list.remove(at);
+                if list.is_empty() {
+                    self.postings.remove(&term);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn contains_link(&self, link: &str) -> bool {
+        self.by_link.contains_key(link)
     }
 
     pub fn len(&self) -> usize {
@@ -140,8 +177,8 @@ mod tests {
     #[test]
     fn shared_term_gives_sorted_postings() {
         let mut index = Index::default();
-        index.insert(article("", "Election news election", "results"));
-        index.insert(article("", "Weather", "election day"));
+        index.insert(article("a", "Election news election", "results"));
+        index.insert(article("b", "Weather", "election day"));
 
         let p = index.postings("elect");
         assert_eq!(
@@ -168,8 +205,8 @@ mod tests {
         assert_eq!(index.avg_headline_len(), 0.0);
         assert!(index.is_empty());
 
-        let id = index.insert(article("", "one two three", "four"));
-        index.insert(article("", "five", "six seven"));
+        let id = index.insert(article("a", "one two three", "four"));
+        index.insert(article("b", "five", "six seven"));
 
         assert_eq!(index.len(), 2);
         assert_eq!(index.document(0).id, id);
@@ -182,12 +219,73 @@ mod tests {
     #[test]
     fn document_by_id_resolves_each_uuid() {
         let mut index = Index::default();
-        let a = index.insert(article("", "First", ""));
-        let b = index.insert(article("", "Second", ""));
+        let a = index.insert(article("a", "First", ""));
+        let b = index.insert(article("b", "Second", ""));
 
         assert_eq!(index.document_by_id(a).unwrap().article.headline, "First");
         assert_eq!(index.document_by_id(b).unwrap().article.headline, "Second");
         assert!(index.document_by_id(Uuid::new_v4()).is_none());
+    }
+
+    fn snapshot(index: &Index) -> impl PartialEq + std::fmt::Debug + use<> {
+        let docs: Vec<_> = index
+            .docs
+            .iter()
+            .map(|d| {
+                let a = &d.article;
+                let text = (a.headline.clone(), a.short_description.clone());
+                (d.headline_len, d.description_len, text)
+            })
+            .collect();
+        let totals = (index.total_headline_len, index.total_description_len);
+        (index.postings.clone(), totals, docs)
+    }
+
+    fn build(articles: &[Article]) -> Index {
+        let mut index = Index::default();
+        for a in articles {
+            index.insert(a.clone());
+        }
+        index
+    }
+
+    #[test]
+    fn upsert_matches_fresh_index() {
+        let a = article("a", "alpha shared", "one");
+        let b = article("b", "beta gamma shared", "two two gamma");
+        let c = article("c", "gamma", "three shared");
+        let b2 = article("b", "beta delta", "two");
+        let a2 = article("a", "alpha alpha", "four");
+        let a3 = article("a", "omega shared", "");
+
+        let updated = build(&[a.clone(), b.clone(), c.clone(), b2.clone()]);
+        let fresh = build(&[a.clone(), b2.clone(), c.clone()]);
+        assert_eq!(snapshot(&updated), snapshot(&fresh));
+
+        let mut index = build(&[a.clone(), b, c.clone()]);
+        let id_a = index.docs[0].id;
+        for x in [a2, a3.clone(), b2.clone()] {
+            index.insert(x);
+        }
+        assert_eq!(snapshot(&index), snapshot(&build(&[a3, b2, c])));
+        let doc = index.document_by_id(id_a).unwrap();
+        assert_eq!(doc.article.headline, "omega shared");
+    }
+
+    #[test]
+    fn update_keeps_id_and_doc_id() {
+        let mut index = Index::default();
+        let id = index.insert(article("a", "oldterm shared", ""));
+        let again = index.insert(article("a", "newterm shared", ""));
+
+        assert_eq!(id, again);
+        assert_eq!(index.len(), 1);
+        let doc = index.document_by_id(id).unwrap();
+        assert_eq!(doc.article.headline, "newterm shared");
+        assert!(index.postings("oldterm").is_empty());
+        assert!(index.contains_link("a"));
+        assert!(!index.contains_link("zzz"));
+        assert_eq!(index.postings("newterm")[0].doc_id, 0);
     }
 
     #[test]

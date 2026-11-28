@@ -299,7 +299,7 @@ async fn post(app: axum::Router, uri: &str, body: &Value) -> (StatusCode, Option
 
 fn article_json(headline: &str) -> Value {
     serde_json::json!({
-        "link": "https://example.com/news/1",
+        "link": format!("https://example.com/news/{headline}"),
         "headline": headline,
         "short_description": "A short description",
         "category": "SCIENCE",
@@ -389,7 +389,9 @@ async fn malformed_ingest_body_is_bad_request() {
 async fn batch_above_limit_is_refused_whole() {
     let app = sample_app();
     let batch = |n: usize| {
-        let articles: Vec<Value> = (0..n).map(|_| article_json("Glimmerfax story")).collect();
+        let articles: Vec<Value> = (0..n)
+            .map(|i| article_json(&format!("Glimmerfax story {i}")))
+            .collect();
         serde_json::json!({ "articles": articles })
     };
     let (status, content_type, body) = post(app.clone(), "/articles", &batch(1001)).await;
@@ -406,4 +408,70 @@ async fn batch_above_limit_is_refused_whole() {
     let results = body["results"].as_array().unwrap();
     assert_eq!(results.len(), 1000);
     assert!(results.iter().all(|r| r["status"] == "inserted"));
+}
+
+fn versioned(link: &str, headline: &str) -> Value {
+    let mut a = article_json(headline);
+    a["link"] = link.into();
+    a
+}
+
+async fn post_one(app: &axum::Router, article: Value) -> Value {
+    let batch = serde_json::json!({ "articles": [article] });
+    post(app.clone(), "/articles", &batch).await.2["results"][0].clone()
+}
+
+#[tokio::test]
+async fn resent_link_replaces_article() {
+    let app = sample_app();
+    let link = "https://example.com/news/resend";
+    let first = post_one(&app, versioned(link, "Snorfblat arrives")).await;
+    assert_eq!(first["status"], "inserted");
+    let second = post_one(&app, versioned(link, "Wumpleton arrives")).await;
+    assert_eq!(second["status"], "updated");
+    assert_eq!(second["id"], first["id"]);
+
+    let id = second["id"].as_str().unwrap();
+    let (_, _, found) = send(app.clone(), "/search?q=wumpleton").await;
+    assert_eq!(field(&found, "id"), [id]);
+    let (_, _, gone) = send(app, "/search?q=snorfblat").await;
+    assert_eq!(gone["pagination"]["total"], 0);
+}
+
+#[tokio::test]
+async fn same_link_twice_in_batch_last_wins() {
+    let app = sample_app();
+    let link = "https://example.com/news/twice";
+    let batch = serde_json::json!({ "articles": [
+        versioned(link, "Blorptastic first"),
+        versioned(link, "Quibblesome second"),
+    ] });
+    let (_, _, body) = post(app.clone(), "/articles", &batch).await;
+    let results = &body["results"];
+    assert_eq!(results[0]["status"], "inserted");
+    assert_eq!(results[1]["status"], "updated");
+    assert_eq!(results[0]["id"], results[1]["id"]);
+
+    let id = results[1]["id"].as_str().unwrap();
+    let (_, _, found) = send(app.clone(), "/search?q=quibblesome").await;
+    assert_eq!(field(&found, "id"), [id]);
+    let (_, _, gone) = send(app, "/search?q=blorptastic").await;
+    assert_eq!(gone["pagination"]["total"], 0);
+}
+
+#[tokio::test]
+async fn rejected_resend_keeps_old_version() {
+    let app = sample_app();
+    let link = "https://example.com/news/keep";
+    let first = post_one(&app, versioned(link, "Flibberwock original")).await;
+    let mut bad = versioned(link, "Zonkulent replacement");
+    bad["date"] = "2022-13-01".into();
+    let second = post_one(&app, bad).await;
+    assert_eq!(second["status"], "rejected");
+
+    let id = first["id"].as_str().unwrap();
+    let (_, _, found) = send(app.clone(), "/search?q=flibberwock").await;
+    assert_eq!(field(&found, "id"), [id]);
+    let (_, _, none) = send(app, "/search?q=zonkulent").await;
+    assert_eq!(none["pagination"]["total"], 0);
 }

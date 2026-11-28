@@ -136,6 +136,21 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_links_keep_last_line() {
+        let path = std::env::temp_dir().join(format!("dup-links-{}.jsonl", std::process::id()));
+        let line = |h: &str| {
+            format!(
+                r#"{{"link":"l","headline":"{h}","category":"","short_description":"","authors":"","date":"2022-09-23"}}"#
+            )
+        };
+        std::fs::write(&path, format!("{}\n{}\n", line("First"), line("Second"))).unwrap();
+        let index = load(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(index.len(), 1);
+        assert_eq!(index.document(0).article.headline, "Second");
+    }
+
+    #[test]
     fn missing_file_names_path() {
         let err = load(Path::new("/nope/missing.jsonl")).err().unwrap();
         assert!(err.to_string().contains("/nope/missing.jsonl"));

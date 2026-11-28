@@ -121,9 +121,9 @@ mod tests {
 
     fn index(docs: &[(&str, &str)]) -> Index {
         let mut index = Index::default();
-        for (headline, description) in docs {
+        for (i, (headline, description)) in docs.iter().enumerate() {
             index.insert(Article {
-                link: String::new(),
+                link: i.to_string(),
                 headline: (*headline).into(),
                 category: String::new(),
                 short_description: (*description).into(),

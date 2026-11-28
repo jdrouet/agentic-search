@@ -276,12 +276,15 @@ pub(crate) async fn ingest(
         .into_iter()
         .enumerate()
         .map(|(position, parsed)| match parsed {
-            Ok(article) => IngestResult {
-                index: position,
-                status: "inserted",
-                id: Some(index.insert(article)),
-                error: None,
-            },
+            Ok(article) => {
+                let updated = index.contains_link(&article.link);
+                IngestResult {
+                    index: position,
+                    status: if updated { "updated" } else { "inserted" },
+                    id: Some(index.insert(article)),
+                    error: None,
+                }
+            }
             Err(error) => IngestResult {
                 index: position,
                 status: "rejected",
