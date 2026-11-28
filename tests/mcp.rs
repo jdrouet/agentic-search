@@ -203,3 +203,48 @@ async fn disallowed_host_is_forbidden() {
     let (status, _) = post(sample_app(), "evil.example", &body).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+async fn http_post(app: axum::Router, uri: &str, body: &Value) -> (StatusCode, Value) {
+    let response = app
+        .oneshot(
+            Request::post(uri)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+#[tokio::test]
+async fn ingested_article_is_searchable_and_fetchable_over_mcp() {
+    let app = sample_app();
+    let batch = json!({"articles": [{
+        "link": "https://example.com/news/zorblax",
+        "headline": "Zorblax festival opens",
+        "short_description": "A new festival",
+        "category": "CULTURE & ARTS",
+        "authors": "Jane Doe",
+        "date": "2023-01-15"
+    }]});
+    let (status, body) = http_post(app.clone(), "/articles", &batch).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["results"][0]["status"], "inserted");
+    let id = body["results"][0]["id"].as_str().unwrap();
+
+    let found = call(app.clone(), "search_news", json!({"q": "zorblax"})).await;
+    assert_eq!(found["isError"], false);
+    let results = found["structuredContent"]["results"].as_array().unwrap();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0]["id"], id);
+
+    let article = call(app, "get_article", json!({"id": id})).await;
+    assert_eq!(article["isError"], false);
+    assert_eq!(
+        article["structuredContent"]["headline"],
+        "Zorblax festival opens"
+    );
+}
