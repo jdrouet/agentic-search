@@ -12,14 +12,22 @@ use uuid::Uuid;
 use crate::index::{Article, Index};
 use crate::search::{Filters, Sort};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct SearchParams {
+    /// Search terms, required and non-empty.
+    #[schemars(required)]
     q: Option<String>,
+    /// Results per page, default 10, max 50.
     limit: Option<usize>,
+    /// Results to skip. Use pagination.next_offset.
     offset: Option<usize>,
+    /// Earliest date, YYYY-MM-DD, inclusive.
     since: Option<String>,
+    /// Latest date, YYYY-MM-DD, inclusive.
     until: Option<String>,
+    /// Exact category, case-insensitive. See list_categories.
     category: Option<String>,
+    /// relevance (default) or date, newest first.
     #[serde(default)]
     sort: Sort,
 }

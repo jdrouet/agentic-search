@@ -26,7 +26,7 @@ fn bm25(tf: u32, len: u32, avg: f64) -> f64 {
     tf * (K1 + 1.0) / (tf + K1 * (1.0 - B + B * f64::from(len) / avg))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Sort {
     #[default]
