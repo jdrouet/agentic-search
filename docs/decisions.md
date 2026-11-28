@@ -76,7 +76,7 @@ Search responses carry `"pagination": { "limit", "offset", "total", "next_offset
 
 ## 19. Ingest contract
 
-`POST /articles` takes `{ "articles": [...] }` in the dataset schema (`link`, `headline`, `short_description`, `category`, `authors`, `date`), up to 1,000 articles per batch. A larger batch gets `413`. Each article is checked with a simple structural validation and accepted or rejected on its own (partial success). The response lists one result per input `index`, with `status` set to `inserted`, `updated` or `rejected`, plus an `id` or an `error` with a `code` and a `message`. When a batch contains the same `link` twice, the last one wins. The startup loader goes through the same validation and insert function.
+`POST /articles` takes `{ "articles": [...] }` in the dataset schema (`link`, `headline`, `short_description`, `category`, `authors`, `date`), up to 1,000 articles per batch. A larger batch gets `413`. Each article is checked with a simple structural validation and accepted or rejected on its own (partial success). The response lists one result per input `index`, with `status` set to `inserted`, `updated` or `rejected`, plus an `id` or an `error` with a `code` and a `message`. When a batch contains the same `link` twice, the last one wins. The startup loader goes through the same validation and insert function. At startup, a row that fails parsing or validation is skipped, logged at debug with its line number and reason, and counted in one warning. Startup stops only if the file cannot be read or has no valid row.
 
 In the long run, ingestion is asynchronous: articles are put in a queue and indexed later.
 

@@ -197,14 +197,11 @@ The server accepts only `Host` headers for `localhost`, `127.0.0.1` and `::1`. I
 
 Download the dataset from <https://www.kaggle.com/datasets/rmisra/news-category-dataset>. A Kaggle account is needed. The zip contains `News_Category_Dataset_v3.json`, which is already JSON Lines.
 
-Six rows have an empty headline, and the loader stops at the first invalid row, so filter them out first:
-
 ```sh
-grep -v '"headline": ""' News_Category_Dataset_v3.json > /tmp/news.jsonl
-cargo run --release -- --data /tmp/news.jsonl
+cargo run --release -- --data News_Category_Dataset_v3.json
 ```
 
-This takes the file from 209,527 to 209,521 rows. The server logs `loaded articles=209480`: 41 rows share a link with a later row, so they are upserted. Do not commit the file.
+Six rows have an empty headline, so the loader skips them and logs one warning with `skipped=6`. `RUST_LOG=agentic_search=debug` shows each skipped line and its reason. The other 209,521 of the 209,527 rows load. The server logs `loaded articles=209480`: 41 rows share a link with a later row, so they are upserted. Do not commit the file.
 
 ## Design
 
@@ -222,7 +219,7 @@ This takes the file from 209,527 to 209,521 rows. The server logs `loaded articl
 | Dataset | Rows | Articles | Startup to ready (median of 5) | Peak RSS (max of 5) |
 |---|---|---|---|---|
 | sample | 1,500 | 1,500 | 0.048 s | 7.4 MiB |
-| full (filtered) | 209,521 | 209,480 | 4.34 s | 211.5 MiB |
+| full | 209,527 | 209,480 | 4.34 s | 211.5 MiB |
 
 Measured on the author's machine: Apple M4, 32 GiB, macOS 27.2.1, rustc 1.95.0, `cargo build --release`. The binary ran under `/usr/bin/time -l` (the macOS flag), and peak RSS is its "maximum resident set size". Ready is the wall time from launch to the `listening` log line, which includes reading, parsing, validating and indexing the file. Each dataset had one warm-up run, which is excluded, then five runs, all with a warm page cache.
 
