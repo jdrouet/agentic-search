@@ -11,14 +11,20 @@ if curl -s --max-time 2 -o /dev/null "http://127.0.0.1:$port/"; then
   exit 1
 fi
 
+err=$(mktemp)
 cargo build --quiet
 RUST_LOG=warn "${CARGO_TARGET_DIR:-target}/debug/agentic-search" --addr "127.0.0.1:$port" &
 pid=$!
-trap 'kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null || true' EXIT
+trap 'kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null || true; rm -f "$err"' EXIT
 
 curl -sf -o /dev/null --max-time 2 --retry-max-time 30 --retry 30 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$port/categories"
 
-out=$("${inspector[@]}" --method tools/list)
+out=$("${inspector[@]}" --method tools/list --strict 2>"$err") || { cat "$err" >&2; exit 1; }
+if grep -Eq '[1-9][0-9]* (errors?|warnings?)' "$err"; then
+  cat "$err" >&2
+  echo "tools/list has schema portability issues" >&2
+  exit 1
+fi
 jq -e '(["search_news","get_article","list_categories"] - [.tools[].name]) == []' <<<"$out" >/dev/null ||
   { echo "tools/list is missing a tool: $out" >&2; exit 1; }
 

@@ -122,20 +122,34 @@ pub(crate) struct SearchParams {
     #[schemars(required)]
     q: Option<String>,
     /// Results per page, default 10, max 50.
-    #[schemars(with = "Option<usize>")]
+    #[schemars(with = "Option<usize>", transform = nullable_any_of)]
     limit: Option<serde_json::Value>,
     /// Results to skip. Use pagination.next_offset.
-    #[schemars(with = "Option<usize>")]
+    #[schemars(with = "Option<usize>", transform = nullable_any_of)]
     offset: Option<serde_json::Value>,
     /// Earliest date, YYYY-MM-DD, inclusive.
+    #[schemars(transform = nullable_any_of)]
     since: Option<String>,
     /// Latest date, YYYY-MM-DD, inclusive.
+    #[schemars(transform = nullable_any_of)]
     until: Option<String>,
     /// Exact category, case-insensitive. See list_categories.
+    #[schemars(transform = nullable_any_of)]
     category: Option<String>,
     /// relevance (default) or date, newest first.
     #[schemars(with = "Option<Sort>")]
     sort: Option<String>,
+}
+
+// Some clients only map a single `type`, so spell `[T, "null"]` as anyOf branches.
+fn nullable_any_of(schema: &mut schemars::Schema) {
+    if let Some(serde_json::Value::Array(types)) = schema.remove("type") {
+        let branches = types
+            .into_iter()
+            .map(|t| serde_json::json!({ "type": t }))
+            .collect();
+        schema.insert("anyOf".into(), serde_json::Value::Array(branches));
+    }
 }
 
 #[derive(serde::Serialize)]

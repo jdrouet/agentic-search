@@ -91,6 +91,17 @@ async fn tools_list_exposes_three_documented_tools() {
     for key in ["q", "limit", "offset", "since", "until", "category", "sort"] {
         assert!(search["properties"][key].is_object(), "missing {key}");
     }
+    for key in ["limit", "offset", "since", "until", "category"] {
+        let field = &search["properties"][key];
+        assert!(!field["type"].is_array(), "{key} type is an array");
+        assert!(
+            field["anyOf"]
+                .as_array()
+                .unwrap()
+                .contains(&json!({"type": "null"})),
+            "{key} drops null"
+        );
+    }
     assert_eq!(search["required"], json!(["q"]));
     assert_eq!(schema("get_article")["required"], json!(["id"]));
     assert_eq!(
