@@ -1,0 +1,203 @@
+{
+  "note": "Judgments are subjective: built by hand from data/sample.jsonl by reading each candidate's headline and short_description against the stated need. Not derived from engine output.",
+  "queries": [
+    {
+      "query": "will smith slap",
+      "need": "Reactions to Will Smith slapping Chris Rock at the 2022 Oscars and what followed.",
+      "relevant": [
+        "https://www.huffpost.com/entry/chris-rock-no-plans-talk-will-smith_n_62e8478ee4b0c60a566b25da",
+        "https://www.huffpost.com/entry/tyler-perry-wasnt-comforting-will-smith_n_62a853cbe4b04a617353e6bc",
+        "https://www.huffpost.com/entry/vivica-a-fox-jada-pinkett-smith-slap_n_6299debde4b07aa93898be40",
+        "https://www.huffpost.com/entry/jada-pinkett-smith-will-smith-chris-rock-oscars-slap-reconcile_n_62979ddde4b07aa9389506ef",
+        "https://www.huffpost.com/entry/wanda-sykes-will-smith-chris-rock_n_627e50d7e4b016d742faabd6",
+        "https://www.huffpost.com/entry/snl-colin-jost-weekend-update-will-smith-oscars_n_62526bd9e4b052d2bd55832b",
+        "https://www.huffpost.com/entry/will-smith-resigns-academy-oscars-chris-rock-slap_n_624784d3e4b0e44de9c21316",
+        "https://www.huffpost.com/entry/kareem-abdul-jabbar-will-smith_n_62441545e4b0d7ac3d53a6e3",
+        "https://www.huffpost.com/entry/jimmy-kimmel-will-smith-slap_n_62428641e4b03516d426a791",
+        "https://www.huffpost.com/entry/will-smith-chris-rock-comedians-react_n_62412f82e4b067827e3ae573"
+      ]
+    },
+    {
+      "query": "uvalde police response",
+      "need": "How police handled the Uvalde school shooting and the criticism that followed.",
+      "relevant": [
+        "https://www.huffpost.com/entry/pete-arredondo-resigns-uvalde-city-council_n_62c087f9e4b0a21d84275dc8",
+        "https://www.huffpost.com/entry/angeli-rose-gomez-attorney-uvalde-police-harassment_n_62b9ce27e4b06594c1e7c72a",
+        "https://www.huffpost.com/entry/uvalde-police-enter-door-shooter-report_n_62ae8dffe4b0cf43c8579191",
+        "https://www.huffpost.com/entry/uvalde-school-police-officer-call-teacher-wife_n_6298c7e7e4b016c4eef69cc1",
+        "https://www.huffpost.com/entry/brother-uvalde-victim-police-selfish_n_62923888e4b0933e7374273f",
+        "https://www.huffpost.com/entry/parents-plead-for-uvalde-cops-to-rescue-kids-in-new-video-from-shooting_n_628fb165e4b0cda85dbbc772"
+      ]
+    },
+    {
+      "query": "trump classified documents",
+      "need": "The FBI search of Trump's Mar-a-Lago home and the government documents found there.",
+      "relevant": [
+        "https://www.huffpost.com/entry/trump-attorneys-file-do-over-motion-mar-a-lago-search-fbi_n_6309a543e4b065bfc4af0c30",
+        "https://www.huffpost.com/entry/trump-search-warrant-affidavit_n_6307f080e4b0787ab40879b5",
+        "https://www.huffpost.com/entry/pence-says-did-not-take-classified-material_n_6300e9ece4b0f7df9bb0d29a",
+        "https://www.huffpost.com/entry/media-to-ask-judge-to-release-trump-search-warrant-affidavit_n_62fdf830e4b0638948305107",
+        "https://www.huffpost.com/entry/justice-department-cant-say-more-about-mar-a-lago-raid_n_62f2a8ebe4b0f9d8c0213b04",
+        "https://www.huffpost.com/entry/doj-trump-team-propose-candidates-for-special-master-in-mar-a-lago-probe_n_631bed8be4b0ed021df2bd38",
+        "https://www.huffpost.com/entry/jim-jordan-judiciary-trump-docs-tweet_n_630f124ee4b0dc23bbed2a07",
+        "https://www.huffpost.com/entry/donald-trump-fbi-classified-republicans_n_630f5edfe4b065bfc4b3d2ac",
+        "https://www.huffpost.com/entry/fox-news-steve-doocy-trump-classified-documents_n_630f8a35e4b07744a2fc6e7d",
+        "https://www.huffpost.com/entry/lindsey-graham-warning-riots-trump-charged-classified-documents_n_630c2ab3e4b07744a2f82df7"
+      ]
+    },
+    {
+      "query": "monkeypox outbreak",
+      "need": "The 2022 monkeypox outbreak and the public health response.",
+      "relevant": [
+        "https://www.huffpost.com/entry/monkeybox-lgbtq-pride-events_n_62fea739e4b0c8c57f5a4cc8",
+        "https://www.huffpost.com/entry/monkeypox-dog-france_n_62fb405ee4b0a85a8195999e",
+        "https://www.huffpost.com/entry/new-york-city-declares-monkeypox-emergency_n_62e5e013e4b0c60a5668d901",
+        "https://www.huffpost.com/entry/scott-gottlieb-monkeypox_n_62d4d7b4e4b0f691303159eb",
+        "https://www.huffpost.com/entry/biden-monkeypox-comments_n_628a3e73e4b01a50ab59a704",
+        "https://www.huffpost.com/entry/monkeypox-what-to-know-outbreak-symptoms_l_6287b809e4b0415d4d76d4ae"
+      ]
+    },
+    {
+      "query": "queen elizabeth death",
+      "need": "The death and mourning of Queen Elizabeth II.",
+      "relevant": [
+        "https://www.huffpost.com/entry/queen-elizabeth-ii-world-leaders-funeral_n_63271396e4b046aa02404259",
+        "https://www.huffpost.com/entry/europe-britain-royals-biden_n_63276eabe4b046aa02406a13",
+        "https://www.huffpost.com/entry/man-arrested-exposure-assault-queens-mourners-london_n_63254f41e4b0ed021dfd40a6",
+        "https://www.huffpost.com/entry/harry-styles-queen-elizabeth-ii-concert-tribute_n_631b4d22e4b027aa405b2ad7",
+        "https://www.huffpost.com/entry/newspaper-front-pages-mark-the-queens-death_n_631b09e1e4b0eac9f4d64686"
+      ]
+    },
+    {
+      "query": "musk twitter bid",
+      "need": "Elon Musk's attempt to buy Twitter and the resulting disputes.",
+      "relevant": [
+        "https://www.huffpost.com/entry/twitter-elon-musk-trial-october_n_62d7c115e4b000da23f9c7df",
+        "https://www.huffpost.com/entry/ex-twitter-ceo-dings-elon-musk-for-attacks-on-twitters-top-lawyer_n_62699d3ae4b029505ded91e2",
+        "https://www.huffpost.com/entry/jimmy-fallon-elon-must-twitter_n_62677065e4b00b4e0182f049",
+        "https://www.huffpost.com/entry/elon-musk-offer-buy-twitter_n_6257f589e4b0723f8015dc78",
+        "https://www.huffpost.com/entry/elon-musk-mark-rasella-twitter-class-action-suit_n_6255fc32e4b0be72bfefd401"
+      ]
+    },
+    {
+      "query": "us inflation rate",
+      "need": "How high U.S. consumer inflation got and whether it was easing.",
+      "relevant": [
+        "https://www.huffpost.com/entry/us-inflation-number-august-2022_n_63207b45e4b0eac9f4db49b6",
+        "https://www.huffpost.com/entry/bc-us-consumer-prices_n_6229ff51e4b0d1329e814d96",
+        "https://www.huffpost.com/entry/gas-prices-dip-just-below-4_n_62f4bcd0e4b0da517ef5bbec"
+      ]
+    },
+    {
+      "query": "depp heard trial",
+      "need": "Johnny Depp and Amber Heard's defamation trial and its aftermath.",
+      "relevant": [
+        "https://www.huffpost.com/entry/bc-us-depp-heard-trial_n_628e3c97e4b0cda85db8f6de",
+        "https://www.huffpost.com/entry/johnny-depp-amber-heard-whitney-henriquez_n_628548e3e4b04353eb0cc94a",
+        "https://www.huffpost.com/entry/johnny-depp-surprise-appearance-vmas_n_6306d231e4b035629c01235e",
+        "https://www.huffpost.com/entry/amber-heard-sister-reacts-to-johnny-depps-vmas-cameo_n_630cf4fae4b088f742365be6"
+      ]
+    },
+    {
+      "query": "western wildfires",
+      "need": "Wildfires burning in the western United States and the evacuations they caused.",
+      "relevant": [
+        "https://www.huffpost.com/entry/western-wildfires-northern-california_n_631e6562e4b046aa02362f83",
+        "https://www.huffpost.com/entry/fairview-fire-california_n_6316e991e4b0536be048168d",
+        "https://www.huffpost.com/entry/spring-wildfires-new-mexico_n_6276571ce4b009a811c423d5",
+        "https://www.huffpost.com/entry/spring-wildfires-arizona-flee-fight_n_626ef23ce4b029505df3a36e",
+        "https://www.huffpost.com/entry/new-mexico-emergency-declaration-wildfires_n_6265d916e4b0ea625c091c3f",
+        "https://www.huffpost.com/entry/wildfires-western-united-states_n_6262a04fe4b0dc52f495a0e1",
+        "https://www.huffpost.com/entry/colorado-wildfire-survivors_n_61d1ff0de4b0bb04a63a4d6a"
+      ]
+    },
+    {
+      "query": "supreme court nominee",
+      "need": "Senate confirmation of Judge Ketanji Brown Jackson to the Supreme Court.",
+      "relevant": [
+        "https://www.huffpost.com/entry/ketanji-brown-jackson-supreme-court_n_62273de3e4b0a7d5b8bb2781",
+        "https://www.huffpost.com/entry/ketanji-brown-jackson-supreme-court-hearings_n_623899f5e4b0d39357caabca",
+        "https://www.huffpost.com/entry/supreme-court-joe-manchin-judge-jackson_n_623de144e4b0def9daecff39",
+        "https://www.huffpost.com/entry/cory-booker-ketanji-brown-jackson_n_62447c3fe4b03516d42acc2d",
+        "https://www.huffpost.com/entry/rand-paul-ketanji-brown-jackson-senate-vote_n_624f3bcae4b0d8266ab74f2e"
+      ]
+    },
+    {
+      "query": "brittney griner",
+      "need": "Brittney Griner's detention and sentence in Russia.",
+      "relevant": [
+        "https://www.huffpost.com/entry/bill-richardson-russia_n_6321a027e4b0eac9f4dcaef1",
+        "https://www.huffpost.com/entry/lawyers-appeal-brittney-griners-russian-prison-sentence_n_62fa1bb7e4b045e6f6aef6fb",
+        "https://www.huffpost.com/entry/lisa-leslie-brittney-griner_n_623f1e7be4b0ccd4f51ff062"
+      ]
+    },
+    {
+      "query": "mariupol steel plant",
+      "need": "The siege of the Mariupol steel plant where Ukrainian fighters held out.",
+      "relevant": [
+        "https://www.huffpost.com/entry/defenders-mariupol-steel-plant-will-not-surrender_n_6274dfa2e4b009a811c1d525",
+        "https://www.huffpost.com/entry/ukraine-repels-russian-attacks_n_6273ab67e4b00fbab62a8fbf",
+        "https://www.huffpost.com/entry/civilians-leave-mariupol-steel-plant-russia-ukraine-war_n_626fee27e4b029505df4b1fc",
+        "https://www.huffpost.com/entry/mariupol-last-stand-ukraine-russia_n_62764fade4b03ca83641f4f9"
+      ]
+    },
+    {
+      "query": "ukraine nuclear power station",
+      "need": "Risks to Ukraine's Zaporizhzhia nuclear plant during the war.",
+      "relevant": [
+        "https://www.huffpost.com/entry/russia-ukraine-war-nuclear-plant-reactor-stopped_n_631dc78de4b082746be0b33c",
+        "https://www.huffpost.com/entry/ukraine-forces-success-counteroffensive-russia_n_631c89cce4b082746be0286c",
+        "https://www.huffpost.com/entry/shelling-goes-on-near-ukraine-nuclear-plant-despite-risks_n_6318769ce4b027aa405646dd"
+      ]
+    },
+    {
+      "query": "buffalo supermarket shooting",
+      "need": "The Buffalo supermarket mass shooting, the gunman and the response.",
+      "relevant": [
+        "https://www.huffpost.com/entry/bc-us-buffalo-supermarket-shooting_n_6280050be4b04353eb0533fc",
+        "https://www.huffpost.com/entry/buffalo-supermarket-shooting-high-scool_n_6281343ce4b0c2dce6517131",
+        "https://www.huffpost.com/entry/great-replacement-conspiracy-theory-buffalo-mass-shooting_n_62806ccde4b0c2dce650f749",
+        "https://www.huffpost.com/entry/aaron-salter-security-guard-tops-supermarket-shooting-buffalo_n_6280fdf4e4b0c7c10774918d",
+        "https://www.huffpost.com/entry/police-dispatcher-fired-buffalo-shooting_n_629b73aae4b07aa9389a5f0c"
+      ]
+    },
+    {
+      "query": "nasa moon launch",
+      "need": "NASA's attempts to launch the Artemis I moon rocket.",
+      "relevant": [
+        "https://www.huffpost.com/entry/fuel-leak-ruins-nasa-launch-moon-artemis_n_63137247e4b0eac9f4cd4aa2",
+        "https://www.huffpost.com/entry/nasa-artemis-rocket-launch_n_631265e3e4b0fc6bd23b7e7e",
+        "https://www.huffpost.com/entry/nasa-artemis-moon-mission_n_630d7530e4b063d5e61e0179"
+      ]
+    },
+    {
+      "query": "webb telescope images",
+      "need": "The James Webb Space Telescope launch and its first images.",
+      "relevant": [
+        "https://www.huffpost.com/entry/james-webb-space-telescope-first-image_n_62ccdce8e4b06e3d9bb97540",
+        "https://www.huffpost.com/entry/nasa-james-webb-space-telescope-images_n_62cd82d7e4b0aa392d449dbd",
+        "https://www.huffpost.com/entry/space-telescope-launched-on-daring-quest-to-behold-1st-stars_n_61c736bae4b0c7d8b89b7434"
+      ]
+    },
+    {
+      "query": "leaked roe draft",
+      "need": "Reactions to the leaked Supreme Court draft opinion overturning Roe v. Wade.",
+      "relevant": [
+        "https://www.huffpost.com/entry/jamie-raskin-rachel-maddow-roe-v-wade-full-on-handmaids-tale_n_62709e42e4b01131b1261271",
+        "https://www.huffpost.com/entry/abortion-protesters-supreme-court-roe-v-wade_n_62710199e4b050c90f443045",
+        "https://www.huffpost.com/entry/joe-biden-supreme-court-roe-v-wade-abortion_n_6270ed43e4b04a9ff89f9518",
+        "https://www.huffpost.com/entry/fire-at-wisconsin-anti-abortion-office-investigated_n_6278d979e4b046ad0d7e614c"
+      ]
+    },
+    {
+      "query": "grand slam title",
+      "need": "Tennis players winning Grand Slam titles in 2022.",
+      "relevant": [
+        "https://www.huffpost.com/entry/carlos-alcaraz-us-open-grand-slam-win_n_631e7452e4b027aa405cf51b",
+        "https://www.huffpost.com/entry/novak-djokovic-wimbledon-title_n_62cb000be4b02e0ac9158adf",
+        "https://www.huffpost.com/entry/rafael-nadal-french-open-casper-rudd-roland-garros_n_629ccab5e4b090b53b867df4",
+        "https://www.huffpost.com/entry/rafael-nadal-wins-australian-open-tennis_n_61f6aacae4b0061af2603fbd"
+      ]
+    }
+  ]
+}
