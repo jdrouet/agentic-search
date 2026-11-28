@@ -1,11 +1,20 @@
+mod api;
 pub mod index;
 pub mod load;
 pub mod search;
 pub mod tokenize;
 
+use std::sync::{Arc, RwLock};
+
 use axum::Router;
+use axum::routing::get;
 use tower_http::trace::TraceLayer;
 
-pub fn app() -> Router {
-    Router::new().layer(TraceLayer::new_for_http())
+use crate::index::Index;
+
+pub fn app(index: Index) -> Router {
+    Router::new()
+        .route("/search", get(api::search))
+        .with_state(Arc::new(RwLock::new(index)))
+        .layer(TraceLayer::new_for_http())
 }
