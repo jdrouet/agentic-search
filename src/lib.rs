@@ -1,3 +1,4 @@
+pub mod index;
 pub mod tokenize;
 
 use axum::Router;
