@@ -118,7 +118,6 @@ impl Index {
         }
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn contains_link(&self, link: &str) -> bool {
         self.by_link.contains_key(link)
     }
