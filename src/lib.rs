@@ -16,6 +16,7 @@ pub fn app(index: Index) -> Router {
     Router::new()
         .route("/search", get(api::search))
         .route("/articles/{id}", get(api::article))
+        .route("/categories", get(api::categories))
         .with_state(Arc::new(RwLock::new(index)))
         .layer(TraceLayer::new_for_http())
 }

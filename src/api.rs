@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::{Arc, RwLock};
 
 use axum::Json;
@@ -180,4 +181,21 @@ pub(crate) async fn article(
         authors: article.authors.clone(),
         date: article.date.clone(),
     }))
+}
+
+#[derive(Serialize)]
+pub(crate) struct Categories {
+    categories: Vec<String>,
+}
+
+pub(crate) async fn categories(State(index): State<Arc<RwLock<Index>>>) -> Json<Categories> {
+    let index = index.read().expect("index lock poisoned");
+    // ponytail: O(n) scan per call, cache in Index if it shows up in profiles
+    let distinct: BTreeSet<&str> = (0..index.len())
+        .map(|i| index.document(i as u32).article.category.as_str())
+        .filter(|c| !c.is_empty())
+        .collect();
+    Json(Categories {
+        categories: distinct.into_iter().map(String::from).collect(),
+    })
 }

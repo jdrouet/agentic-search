@@ -263,3 +263,20 @@ async fn unknown_params_are_ignored() {
     let (status, _, _) = get("/search?q=trump&foo=bar").await;
     assert_eq!(status, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn categories_lists_distinct_sorted() {
+    let (status, content_type, body) = get("/categories").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(content_type.unwrap().starts_with("application/json"));
+    let list: Vec<&str> = body["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c.as_str().unwrap())
+        .collect();
+    assert!(list.contains(&"POLITICS"));
+    assert!(list.windows(2).all(|w| w[0] < w[1]));
+    let (_, _, found) = get("/search?q=trump&limit=50").await;
+    assert!(field(&found, "category").iter().all(|c| list.contains(c)));
+}
