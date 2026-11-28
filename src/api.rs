@@ -2,14 +2,14 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, RwLock};
 
 use axum::Json;
-use axum::extract::rejection::{PathRejection, QueryRejection};
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::index::Index;
+use crate::index::{Article, Index};
 use crate::search::{Filters, Sort};
 
 #[derive(Deserialize)]
@@ -198,4 +198,97 @@ pub(crate) async fn categories(State(index): State<Arc<RwLock<Index>>>) -> Json<
     Json(Categories {
         categories: distinct.into_iter().map(String::from).collect(),
     })
+}
+
+const MAX_BATCH: usize = 1000;
+
+#[derive(Deserialize)]
+pub(crate) struct IngestRequest {
+    articles: Vec<serde_json::Value>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct IngestResponse {
+    results: Vec<IngestResult>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct IngestResult {
+    index: usize,
+    status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<ApiError>,
+}
+
+fn parse_article(value: serde_json::Value) -> Result<Article, ApiError> {
+    let article: Article = serde_json::from_value(value).map_err(|e| ApiError {
+        code: "invalid_schema",
+        message: format!("article must match the dataset schema: {e}"),
+    })?;
+    crate::load::validate(&article).map_err(|message| ApiError {
+        code: "invalid_field",
+        message,
+    })?;
+    Ok(article)
+}
+
+pub(crate) async fn ingest(
+    State(index): State<Arc<RwLock<Index>>>,
+    body: Result<Json<IngestRequest>, JsonRejection>,
+) -> Result<Json<IngestResponse>, (StatusCode, ApiError)> {
+    let Json(request) = body.map_err(|rejection| {
+        if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            return (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                ApiError {
+                    code: "body_too_large",
+                    message: "body exceeds the 2 MB limit; split the batch into smaller requests"
+                        .into(),
+                },
+            );
+        }
+        (
+            StatusCode::BAD_REQUEST,
+            ApiError {
+                code: "invalid_body",
+                message: rejection.body_text(),
+            },
+        )
+    })?;
+    let n = request.articles.len();
+    if n > MAX_BATCH {
+        return Err((
+            StatusCode::PAYLOAD_TOO_LARGE,
+            ApiError {
+                code: "batch_too_large",
+                message: format!(
+                    "a batch holds at most {MAX_BATCH} articles, got {n}; split it into smaller batches"
+                ),
+            },
+        ));
+    }
+    let parsed: Vec<_> = request.articles.into_iter().map(parse_article).collect();
+
+    let mut index = index.write().expect("index lock poisoned");
+    let results = parsed
+        .into_iter()
+        .enumerate()
+        .map(|(position, parsed)| match parsed {
+            Ok(article) => IngestResult {
+                index: position,
+                status: "inserted",
+                id: Some(index.insert(article)),
+                error: None,
+            },
+            Err(error) => IngestResult {
+                index: position,
+                status: "rejected",
+                id: None,
+                error: Some(error),
+            },
+        })
+        .collect();
+    Ok(Json(IngestResponse { results }))
 }
