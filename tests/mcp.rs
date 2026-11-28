@@ -167,39 +167,57 @@ async fn invalid_arguments_are_tool_errors() {
     let app = sample_app();
     let missing = Uuid::new_v4().to_string();
     let code_cases = [
-        ("search_news", json!({}), "empty_query"),
-        ("search_news", json!({"q": "  "}), "empty_query"),
+        ("search_news", json!({}), "empty_query", "q"),
+        ("search_news", json!({"q": "  "}), "empty_query", "q"),
         (
             "search_news",
             json!({"q": "x", "since": "2022/01/01"}),
             "invalid_parameter",
+            "since",
         ),
         (
             "search_news",
             json!({"q": "x", "sort": "bogus"}),
             "invalid_parameter",
+            "sort",
         ),
-        ("get_article", json!({"id": missing}), "article_not_found"),
+        (
+            "search_news",
+            json!({"q": "x", "limit": "abc"}),
+            "invalid_parameter",
+            "limit must be a non-negative integer",
+        ),
+        (
+            "search_news",
+            json!({"q": "x", "offset": -1}),
+            "invalid_parameter",
+            "offset must be a non-negative integer",
+        ),
+        (
+            "search_news",
+            json!({"q": "x", "limit": 2.5}),
+            "invalid_parameter",
+            "limit must be a non-negative integer",
+        ),
+        (
+            "get_article",
+            json!({"id": missing}),
+            "article_not_found",
+            "id",
+        ),
     ];
-    for (name, args, code) in code_cases {
+    for (name, args, code, word) in code_cases {
         let result = call(app.clone(), name, args.clone()).await;
         assert_eq!(result["isError"], true, "{args}");
         assert_eq!(result["structuredContent"]["code"], code, "{args}");
         let message = result["structuredContent"]["message"].as_str().unwrap();
-        assert!(!message.is_empty(), "{args}");
+        assert!(message.contains(word), "{args}: {message}");
         let text = result["content"][0]["text"].as_str().unwrap();
         let text: Value = serde_json::from_str(text).unwrap();
         assert_eq!(text["message"], message, "{args}");
     }
 
-    let text_cases = [
-        (
-            "search_news",
-            json!({"q": "x", "limit": "abc"}),
-            "failed to deserialize parameters",
-        ),
-        ("get_article", json!({"id": "nope"}), "UUID"),
-    ];
+    let text_cases = [("get_article", json!({"id": "nope"}), "UUID")];
     for (name, args, expected) in text_cases {
         let result = call(app.clone(), name, args.clone()).await;
         assert_eq!(result["isError"], true, "{args}");

@@ -114,10 +114,19 @@ async fn empty_query_is_bad_request() {
 
 #[tokio::test]
 async fn malformed_limit_is_bad_request() {
-    let (status, content_type, body) = get("/search?q=trump&limit=abc").await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert!(content_type.unwrap().starts_with("application/json"));
-    assert_eq!(body["code"], "invalid_parameter");
+    for (query, name) in [
+        ("limit=abc", "limit"),
+        ("offset=abc", "offset"),
+        ("limit=-1", "limit"),
+    ] {
+        let (status, content_type, body) = get(&format!("/search?q=trump&{query}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+        assert!(content_type.unwrap().starts_with("application/json"));
+        assert_eq!(body["code"], "invalid_parameter", "{query}");
+        let message = body["message"].as_str().unwrap();
+        let expected = format!("{name} must be a non-negative integer");
+        assert!(message.contains(&expected), "{query}: {message}");
+    }
 }
 
 #[tokio::test]
@@ -357,7 +366,7 @@ async fn invalid_articles_are_rejected_with_position() {
         (1, "invalid_schema", "date"),
         (2, "invalid_field", "headline"),
         (3, "invalid_field", "YYYY-MM-DD"),
-        (4, "invalid_schema", "schema"),
+        (4, "invalid_schema", "object"),
     ];
     for (i, code, word) in rejected {
         assert_eq!(results[i]["index"], i);
@@ -383,6 +392,38 @@ async fn malformed_ingest_body_is_bad_request() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(content_type.unwrap().starts_with("application/json"));
     assert_eq!(body["code"], "invalid_body");
+    assert_eq!(
+        body["message"],
+        r#"body must be a JSON object of the form {"articles": [...]}"#
+    );
+}
+
+#[tokio::test]
+async fn invalid_ingest_body_messages_say_what_is_expected() {
+    let shape = r#"body must be a JSON object of the form {"articles": [...]}"#;
+    let cases = [
+        (Some("application/json"), r#"{"articles": ["#, shape),
+        (
+            None,
+            r#"{"articles": []}"#,
+            "Content-Type must be application/json",
+        ),
+    ];
+    for (content_type, raw, message) in cases {
+        let mut request = Request::post("/articles");
+        if let Some(content_type) = content_type {
+            request = request.header(header::CONTENT_TYPE, content_type);
+        }
+        let response = sample_app()
+            .oneshot(request.body(Body::from(raw)).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{raw}");
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["code"], "invalid_body", "{raw}");
+        assert_eq!(body["message"], message, "{raw}");
+    }
 }
 
 #[tokio::test]
@@ -474,4 +515,31 @@ async fn rejected_resend_keeps_old_version() {
     assert_eq!(field(&found, "id"), [id]);
     let (_, _, none) = send(app, "/search?q=zonkulent").await;
     assert_eq!(none["pagination"]["total"], 0);
+}
+
+#[tokio::test]
+async fn invalid_schema_names_the_field() {
+    let app = sample_app();
+    for field in [
+        "link",
+        "headline",
+        "short_description",
+        "category",
+        "authors",
+        "date",
+    ] {
+        let mut missing = article_json("Schemafield headline");
+        missing.as_object_mut().unwrap().remove(field);
+        let mut number = article_json("Schemafield headline");
+        number[field] = 42.into();
+        for (article, expected) in [
+            (missing, format!("{field} is required")),
+            (number, format!("{field} must be a string")),
+        ] {
+            let result = post_one(&app, article).await;
+            assert_eq!(result["status"], "rejected", "{expected}");
+            assert_eq!(result["error"]["code"], "invalid_schema", "{expected}");
+            assert_eq!(result["error"]["message"], expected);
+        }
+    }
 }
