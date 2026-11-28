@@ -1,4 +1,5 @@
 pub mod index;
+pub mod load;
 pub mod search;
 pub mod tokenize;
 

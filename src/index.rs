@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::tokenize::tokenize;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Deserialize)]
 pub struct Article {
     pub link: String,
     pub headline: String,
