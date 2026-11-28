@@ -135,3 +135,49 @@ async fn limit_is_clamped_and_last_page_has_no_next() {
     assert!(body["results"].as_array().unwrap().is_empty());
     assert_eq!(body["pagination"]["total"].as_u64().unwrap(), total);
 }
+
+#[tokio::test]
+async fn article_from_search_is_fetchable() {
+    let app = sample_app();
+    let (_, _, found) = send(app.clone(), "/search?q=queen%20elizabeth").await;
+    let hit = found["results"][0].as_object().unwrap();
+    let id = hit["id"].as_str().unwrap();
+
+    let (status, _, body) = send(app, &format!("/articles/{id}")).await;
+    assert_eq!(status, StatusCode::OK);
+    let article = body.as_object().unwrap();
+    let mut keys: Vec<&str> = article.keys().map(String::as_str).collect();
+    keys.sort();
+    let expected = [
+        "authors",
+        "category",
+        "date",
+        "headline",
+        "id",
+        "short_description",
+        "source",
+        "url",
+    ];
+    assert_eq!(keys, expected);
+    for key in expected {
+        assert_eq!(article[key], hit[key], "{key}");
+    }
+}
+
+#[tokio::test]
+async fn unknown_article_is_not_found() {
+    let (status, content_type, body) = get("/articles/6f1c2a3e-8b4d-4e5f-9a6b-7c8d9e0f1a2b").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(content_type.unwrap().starts_with("application/json"));
+    assert_eq!(body["code"], "article_not_found");
+    assert!(!body["message"].as_str().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn malformed_article_id_is_bad_request() {
+    let (status, content_type, body) = get("/articles/not-a-uuid").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(content_type.unwrap().starts_with("application/json"));
+    assert_eq!(body["code"], "invalid_id");
+    assert!(body["message"].as_str().unwrap().contains("UUID"));
+}

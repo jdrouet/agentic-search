@@ -1,8 +1,8 @@
 use std::sync::{Arc, RwLock};
 
 use axum::Json;
-use axum::extract::rejection::QueryRejection;
-use axum::extract::{Query, State};
+use axum::extract::rejection::{PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,18 @@ pub(crate) struct SearchResult {
     authors: String,
     date: String,
     score: f64,
+}
+
+#[derive(Serialize)]
+pub(crate) struct ArticleResponse {
+    id: Uuid,
+    url: String,
+    headline: String,
+    source: String,
+    short_description: String,
+    category: String,
+    authors: String,
+    date: String,
 }
 
 #[derive(Serialize)]
@@ -103,5 +115,41 @@ pub(crate) async fn search(
             total,
             next_offset: (offset.saturating_add(limit) < total).then(|| offset + limit),
         },
+    }))
+}
+
+pub(crate) async fn article(
+    State(index): State<Arc<RwLock<Index>>>,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<ArticleResponse>, (StatusCode, ApiError)> {
+    let Path(id) = id.map_err(|_| {
+        (
+            StatusCode::BAD_REQUEST,
+            ApiError {
+                code: "invalid_id",
+                message: "id must be a UUID".into(),
+            },
+        )
+    })?;
+    let index = index.read().expect("index lock poisoned");
+    let doc = index.document_by_id(id).ok_or_else(|| {
+        (
+            StatusCode::NOT_FOUND,
+            ApiError {
+                code: "article_not_found",
+                message: format!("no article with id {id}"),
+            },
+        )
+    })?;
+    let article = &doc.article;
+    Ok(Json(ArticleResponse {
+        id: doc.id,
+        url: article.link.clone(),
+        headline: article.headline.clone(),
+        source: article.source(),
+        short_description: article.short_description.clone(),
+        category: article.category.clone(),
+        authors: article.authors.clone(),
+        date: article.date.clone(),
     }))
 }

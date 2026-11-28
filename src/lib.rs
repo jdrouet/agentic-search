@@ -15,6 +15,7 @@ use crate::index::Index;
 pub fn app(index: Index) -> Router {
     Router::new()
         .route("/search", get(api::search))
+        .route("/articles/{id}", get(api::article))
         .with_state(Arc::new(RwLock::new(index)))
         .layer(TraceLayer::new_for_http())
 }
