@@ -27,9 +27,18 @@ fn is_date(date: &str) -> bool {
     if b[4] != b'-' || b[7] != b'-' || !digits(0..4) || !digits(5..7) || !digits(8..10) {
         return false;
     }
+    let year: u32 = date[0..4].parse().unwrap_or(0);
     let month: u32 = date[5..7].parse().unwrap_or(0);
     let day: u32 = date[8..10].parse().unwrap_or(0);
-    (1..=12).contains(&month) && (1..=31).contains(&day)
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+    let days = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => return false,
+    };
+    (1..=days).contains(&day)
 }
 
 pub fn load(path: &Path) -> io::Result<Index> {
@@ -100,6 +109,23 @@ mod tests {
         ];
         for a in &bad {
             assert!(validate(a).is_err(), "{a:?}");
+        }
+    }
+
+    #[test]
+    fn checks_days_per_month_and_leap_years() {
+        let ok = |date: &str| {
+            validate(&Article {
+                date: date.into(),
+                ..article()
+            })
+            .is_ok()
+        };
+        for date in ["2022-02-31", "2021-02-29", "2022-04-31", "1900-02-29"] {
+            assert!(!ok(date), "{date}");
+        }
+        for date in ["2024-02-29", "2000-02-29"] {
+            assert!(ok(date), "{date}");
         }
     }
 
