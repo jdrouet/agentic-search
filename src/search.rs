@@ -26,7 +26,40 @@ fn bm25(tf: u32, len: u32, avg: f64) -> f64 {
     tf * (K1 + 1.0) / (tf + K1 * (1.0 - B + B * f64::from(len) / avg))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Sort {
+    #[default]
+    Relevance,
+    Date,
+}
+
+#[derive(Default)]
+pub struct Filters<'a> {
+    pub since: Option<&'a str>,
+    pub until: Option<&'a str>,
+    pub category: Option<&'a str>,
+}
+
 pub fn search<'a>(index: &'a Index, query: &str, limit: usize, offset: usize) -> SearchResults<'a> {
+    search_filtered(
+        index,
+        query,
+        &Filters::default(),
+        Sort::Relevance,
+        limit,
+        offset,
+    )
+}
+
+pub fn search_filtered<'a>(
+    index: &'a Index,
+    query: &str,
+    filters: &Filters,
+    sort: Sort,
+    limit: usize,
+    offset: usize,
+) -> SearchResults<'a> {
     let mut terms = tokenize(query);
     terms.sort();
     terms.dedup();
@@ -47,9 +80,28 @@ pub fn search<'a>(index: &'a Index, query: &str, limit: usize, offset: usize) ->
         }
     }
 
+    let category = filters.category.map(str::to_lowercase);
+    scores.retain(|&doc_id, _| {
+        let article = &index.document(doc_id).article;
+        filters.since.is_none_or(|s| s <= article.date.as_str())
+            && filters.until.is_none_or(|u| article.date.as_str() <= u)
+            && category
+                .as_ref()
+                .is_none_or(|c| article.category.to_lowercase() == *c)
+    });
+
     let total = scores.len();
     let mut ranked: Vec<(u32, f64)> = scores.into_iter().collect();
-    ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    match sort {
+        Sort::Relevance => ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0))),
+        Sort::Date => ranked.sort_by(|a, b| {
+            let date = |id: u32| index.document(id).article.date.as_str();
+            date(b.0)
+                .cmp(date(a.0))
+                .then(b.1.total_cmp(&a.1))
+                .then(a.0.cmp(&b.0))
+        }),
+    }
     let hits = ranked
         .into_iter()
         .skip(offset)
@@ -123,5 +175,78 @@ mod tests {
         let r = search(&index, "the", 10, 0);
         assert_eq!(r.total, 0);
         assert!(r.hits.is_empty());
+    }
+
+    // link holds the insert position so tests can tell equal hits apart
+    fn dated(docs: &[(&str, &str, &str)]) -> Index {
+        let mut index = Index::default();
+        for (i, (headline, category, date)) in docs.iter().enumerate() {
+            index.insert(Article {
+                link: i.to_string(),
+                headline: (*headline).into(),
+                category: (*category).into(),
+                short_description: String::new(),
+                authors: String::new(),
+                date: (*date).into(),
+            });
+        }
+        index
+    }
+
+    fn links<'a>(r: &'a SearchResults) -> Vec<&'a str> {
+        r.hits.iter().map(|h| h.doc.article.link.as_str()).collect()
+    }
+
+    #[test]
+    fn date_range_is_inclusive() {
+        let index = dated(&[
+            ("cat", "", "2022-01-01"),
+            ("cat", "", "2022-01-02"),
+            ("cat", "", "2022-01-03"),
+            ("cat", "", "2022-01-04"),
+        ]);
+        let run = |since, until| {
+            let f = Filters {
+                since,
+                until,
+                category: None,
+            };
+            search_filtered(&index, "cat", &f, Sort::Date, 10, 0)
+        };
+        let r = run(Some("2022-01-02"), Some("2022-01-03"));
+        assert_eq!(r.total, 2);
+        assert_eq!(links(&r), ["2", "1"]);
+        assert_eq!(run(Some("2022-01-03"), None).total, 2);
+        assert_eq!(run(None, Some("2022-01-02")).total, 2);
+    }
+
+    #[test]
+    fn category_is_case_insensitive() {
+        let index = dated(&[
+            ("cat", "POLITICS", "2022-01-01"),
+            ("cat", "SPORTS", "2022-01-01"),
+            ("cat", "Politics", "2022-01-01"),
+        ]);
+        let f = Filters {
+            category: Some("politics"),
+            ..Filters::default()
+        };
+        let r = search_filtered(&index, "cat", &f, Sort::Relevance, 10, 0);
+        assert_eq!(r.total, 2);
+        assert_eq!(links(&r), ["0", "2"]);
+    }
+
+    #[test]
+    fn sort_by_date_newest_first() {
+        let index = dated(&[
+            ("cat", "", "2022-01-01"),
+            ("cat", "", "2022-01-03"),
+            ("cat dog", "", "2022-01-02"),
+            ("cat", "", "2022-01-02"),
+            ("cat", "", "2022-01-02"),
+        ]);
+        let r = search_filtered(&index, "cat", &Filters::default(), Sort::Date, 10, 0);
+        // same date: shorter headline scores higher, then earlier insert first
+        assert_eq!(links(&r), ["1", "3", "4", "2", "0"]);
     }
 }

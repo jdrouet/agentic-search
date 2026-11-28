@@ -18,7 +18,7 @@ pub fn validate(article: &Article) -> Result<(), String> {
     Ok(())
 }
 
-fn is_date(date: &str) -> bool {
+pub(crate) fn is_date(date: &str) -> bool {
     let b = date.as_bytes();
     if b.len() != 10 {
         return false;
