@@ -280,3 +280,107 @@ async fn categories_lists_distinct_sorted() {
     let (_, _, found) = get("/search?q=trump&limit=50").await;
     assert!(field(&found, "category").iter().all(|c| list.contains(c)));
 }
+
+async fn post(app: axum::Router, uri: &str, body: &Value) -> (StatusCode, Option<String>, Value) {
+    let request = Request::post(uri)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    let status = response.status();
+    let content_type = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .map(|v| v.to_str().unwrap().to_owned());
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, content_type, body)
+}
+
+fn article_json(headline: &str) -> Value {
+    serde_json::json!({
+        "link": "https://example.com/news/1",
+        "headline": headline,
+        "short_description": "A short description",
+        "category": "SCIENCE",
+        "authors": "Jane Doe",
+        "date": "2022-05-01",
+    })
+}
+
+#[tokio::test]
+async fn ingested_article_is_found_by_search() {
+    let app = sample_app();
+    let batch = serde_json::json!({ "articles": [article_json("Zorblaxian visitors land")] });
+    let (status, _, body) = post(app.clone(), "/articles", &batch).await;
+    assert_eq!(status, StatusCode::OK);
+    let result = &body["results"][0];
+    assert_eq!(result["index"], 0);
+    assert_eq!(result["status"], "inserted");
+    let id = result["id"].as_str().unwrap();
+    assert!(uuid::Uuid::parse_str(id).is_ok());
+    assert!(result.get("error").is_none());
+
+    let (_, _, found) = send(app, "/search?q=zorblaxian").await;
+    assert_eq!(field(&found, "id"), [id]);
+}
+
+#[tokio::test]
+async fn invalid_articles_are_rejected_with_position() {
+    let app = sample_app();
+    let mut no_date = article_json("Quuxian headline");
+    no_date.as_object_mut().unwrap().remove("date");
+    let mut bad_date = article_json("Frobnitz headline");
+    bad_date["date"] = "2022-13-01".into();
+    let batch = serde_json::json!({ "articles": [
+        article_json("Plughian alpha"),
+        no_date,
+        article_json("  "),
+        bad_date,
+        42,
+        article_json("Wibblish beta"),
+    ] });
+    let (status, _, body) = post(app.clone(), "/articles", &batch).await;
+    assert_eq!(status, StatusCode::OK);
+    let results = body["results"].as_array().unwrap();
+    assert_eq!(results.len(), 6);
+
+    for (i, word) in [(0, "plughian"), (5, "wibblish")] {
+        assert_eq!(results[i]["index"], i);
+        assert_eq!(results[i]["status"], "inserted");
+        let id = results[i]["id"].as_str().unwrap();
+        let (_, _, found) = send(app.clone(), &format!("/search?q={word}")).await;
+        assert_eq!(field(&found, "id"), [id]);
+    }
+
+    let rejected = [
+        (1, "invalid_schema", "date"),
+        (2, "invalid_field", "headline"),
+        (3, "invalid_field", "YYYY-MM-DD"),
+        (4, "invalid_schema", "schema"),
+    ];
+    for (i, code, word) in rejected {
+        assert_eq!(results[i]["index"], i);
+        assert_eq!(results[i]["status"], "rejected");
+        assert!(results[i].get("id").is_none());
+        assert_eq!(results[i]["error"]["code"], code);
+        let message = results[i]["error"]["message"].as_str().unwrap();
+        assert!(message.contains(word), "{message}");
+    }
+
+    let (_, _, found) = send(app, "/search?q=frobnitz").await;
+    assert_eq!(found["pagination"]["total"], 0);
+}
+
+#[tokio::test]
+async fn malformed_ingest_body_is_bad_request() {
+    let (status, content_type, body) = post(
+        sample_app(),
+        "/articles",
+        &serde_json::json!({ "items": [] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(content_type.unwrap().starts_with("application/json"));
+    assert_eq!(body["code"], "invalid_body");
+}
