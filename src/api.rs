@@ -144,7 +144,12 @@ pub(crate) async fn ingest(
             StatusCode::BAD_REQUEST,
             ApiError {
                 code: "invalid_body",
-                message: rejection.body_text(),
+                message: match rejection {
+                    JsonRejection::MissingJsonContentType(_) => {
+                        "Content-Type must be application/json".into()
+                    }
+                    _ => r#"body must be a JSON object of the form {"articles": [...]}"#.into(),
+                },
             },
         )
     })?;

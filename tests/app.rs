@@ -392,6 +392,38 @@ async fn malformed_ingest_body_is_bad_request() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(content_type.unwrap().starts_with("application/json"));
     assert_eq!(body["code"], "invalid_body");
+    assert_eq!(
+        body["message"],
+        r#"body must be a JSON object of the form {"articles": [...]}"#
+    );
+}
+
+#[tokio::test]
+async fn invalid_ingest_body_messages_say_what_is_expected() {
+    let shape = r#"body must be a JSON object of the form {"articles": [...]}"#;
+    let cases = [
+        (Some("application/json"), r#"{"articles": ["#, shape),
+        (
+            None,
+            r#"{"articles": []}"#,
+            "Content-Type must be application/json",
+        ),
+    ];
+    for (content_type, raw, message) in cases {
+        let mut request = Request::post("/articles");
+        if let Some(content_type) = content_type {
+            request = request.header(header::CONTENT_TYPE, content_type);
+        }
+        let response = sample_app()
+            .oneshot(request.body(Body::from(raw)).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{raw}");
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["code"], "invalid_body", "{raw}");
+        assert_eq!(body["message"], message, "{raw}");
+    }
 }
 
 #[tokio::test]
