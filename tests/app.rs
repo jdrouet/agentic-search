@@ -7,13 +7,17 @@ use axum::http::{Request, StatusCode, header};
 use serde_json::Value;
 use tower::ServiceExt;
 
-async fn get(uri: &str) -> (StatusCode, Option<String>, Value) {
+fn sample_app() -> axum::Router {
     let index = load(Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/data/sample.jsonl"
     )))
     .unwrap();
-    let response = agentic_search::app(index)
+    agentic_search::app(index)
+}
+
+async fn send(app: axum::Router, uri: &str) -> (StatusCode, Option<String>, Value) {
+    let response = app
         .oneshot(Request::get(uri).body(Body::empty()).unwrap())
         .await
         .unwrap();
@@ -25,6 +29,10 @@ async fn get(uri: &str) -> (StatusCode, Option<String>, Value) {
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     (status, content_type, body)
+}
+
+async fn get(uri: &str) -> (StatusCode, Option<String>, Value) {
+    send(sample_app(), uri).await
 }
 
 fn headlines(body: &Value) -> Vec<&str> {
@@ -126,4 +134,50 @@ async fn limit_is_clamped_and_last_page_has_no_next() {
     assert!(body["pagination"]["next_offset"].is_null());
     assert!(body["results"].as_array().unwrap().is_empty());
     assert_eq!(body["pagination"]["total"].as_u64().unwrap(), total);
+}
+
+#[tokio::test]
+async fn article_from_search_is_fetchable() {
+    let app = sample_app();
+    let (_, _, found) = send(app.clone(), "/search?q=queen%20elizabeth").await;
+    let hit = found["results"][0].as_object().unwrap();
+    let id = hit["id"].as_str().unwrap();
+
+    let (status, _, body) = send(app, &format!("/articles/{id}")).await;
+    assert_eq!(status, StatusCode::OK);
+    let article = body.as_object().unwrap();
+    let mut keys: Vec<&str> = article.keys().map(String::as_str).collect();
+    keys.sort();
+    let expected = [
+        "authors",
+        "category",
+        "date",
+        "headline",
+        "id",
+        "short_description",
+        "source",
+        "url",
+    ];
+    assert_eq!(keys, expected);
+    for key in expected {
+        assert_eq!(article[key], hit[key], "{key}");
+    }
+}
+
+#[tokio::test]
+async fn unknown_article_is_not_found() {
+    let (status, content_type, body) = get("/articles/6f1c2a3e-8b4d-4e5f-9a6b-7c8d9e0f1a2b").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(content_type.unwrap().starts_with("application/json"));
+    assert_eq!(body["code"], "article_not_found");
+    assert!(!body["message"].as_str().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn malformed_article_id_is_bad_request() {
+    let (status, content_type, body) = get("/articles/not-a-uuid").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(content_type.unwrap().starts_with("application/json"));
+    assert_eq!(body["code"], "invalid_id");
+    assert!(body["message"].as_str().unwrap().contains("UUID"));
 }
