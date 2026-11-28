@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::sync::{Arc, RwLock};
 
 use axum::Json;
@@ -10,58 +9,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::index::{Article, Index};
-use crate::search::{Filters, Sort};
-
-#[derive(Deserialize)]
-pub(crate) struct SearchParams {
-    q: Option<String>,
-    limit: Option<usize>,
-    offset: Option<usize>,
-    since: Option<String>,
-    until: Option<String>,
-    category: Option<String>,
-    #[serde(default)]
-    sort: Sort,
-}
-
-#[derive(Serialize)]
-pub(crate) struct SearchResponse {
-    results: Vec<SearchResult>,
-    pagination: Pagination,
-}
-
-#[derive(Serialize)]
-pub(crate) struct SearchResult {
-    id: Uuid,
-    url: String,
-    headline: String,
-    source: String,
-    short_description: String,
-    category: String,
-    authors: String,
-    date: String,
-    score: f64,
-}
-
-#[derive(Serialize)]
-pub(crate) struct ArticleResponse {
-    id: Uuid,
-    url: String,
-    headline: String,
-    source: String,
-    short_description: String,
-    category: String,
-    authors: String,
-    date: String,
-}
-
-#[derive(Serialize)]
-pub(crate) struct Pagination {
-    limit: usize,
-    offset: usize,
-    total: usize,
-    next_offset: Option<usize>,
-}
+use crate::search::{ArticleResponse, Categories, SearchParams, SearchResponse};
 
 #[derive(Serialize)]
 pub(crate) struct ApiError {
@@ -75,17 +23,12 @@ impl IntoResponse for ApiError {
     }
 }
 
-fn present(value: &Option<String>) -> Option<&str> {
-    value.as_deref().filter(|s| !s.is_empty())
-}
-
-fn date_param<'a>(name: &str, value: &'a Option<String>) -> Result<Option<&'a str>, ApiError> {
-    match present(value) {
-        Some(d) if !crate::load::is_date(d) => Err(ApiError {
-            code: "invalid_parameter",
-            message: format!("{name} must be a date as YYYY-MM-DD, got {d:?}"),
-        }),
-        d => Ok(d),
+impl From<crate::search::Error> for ApiError {
+    fn from(e: crate::search::Error) -> Self {
+        ApiError {
+            code: e.code,
+            message: e.message,
+        }
     }
 }
 
@@ -97,54 +40,8 @@ pub(crate) async fn search(
         code: "invalid_parameter",
         message: rejection.body_text(),
     })?;
-    let q = params.q.as_deref().map(str::trim).unwrap_or_default();
-    if q.is_empty() {
-        return Err(ApiError {
-            code: "empty_query",
-            message: "q must be a non-empty search query".into(),
-        });
-    }
-    let since = date_param("since", &params.since)?;
-    let until = date_param("until", &params.until)?;
-    let category = present(&params.category);
-    let limit = params.limit.unwrap_or(10).clamp(1, 50);
-    let offset = params.offset.unwrap_or(0);
-
     let index = index.read().expect("index lock poisoned");
-    let filters = Filters {
-        since,
-        until,
-        category,
-    };
-    let found = crate::search::search_filtered(&index, q, &filters, params.sort, limit, offset);
-    let results = found
-        .hits
-        .iter()
-        .map(|hit| {
-            let article = &hit.doc.article;
-            SearchResult {
-                id: hit.doc.id,
-                url: article.link.clone(),
-                headline: article.headline.clone(),
-                source: article.source(),
-                short_description: article.short_description.clone(),
-                category: article.category.clone(),
-                authors: article.authors.clone(),
-                date: article.date.clone(),
-                score: hit.score,
-            }
-        })
-        .collect();
-    let total = found.total;
-    Ok(Json(SearchResponse {
-        results,
-        pagination: Pagination {
-            limit,
-            offset,
-            total,
-            next_offset: (offset.saturating_add(limit) < total).then(|| offset + limit),
-        },
-    }))
+    Ok(Json(crate::search::query(&index, &params)?))
 }
 
 pub(crate) async fn article(
@@ -161,43 +58,15 @@ pub(crate) async fn article(
         )
     })?;
     let index = index.read().expect("index lock poisoned");
-    let doc = index.document_by_id(id).ok_or_else(|| {
-        (
-            StatusCode::NOT_FOUND,
-            ApiError {
-                code: "article_not_found",
-                message: format!("no article with id {id}"),
-            },
-        )
-    })?;
-    let article = &doc.article;
-    Ok(Json(ArticleResponse {
-        id: doc.id,
-        url: article.link.clone(),
-        headline: article.headline.clone(),
-        source: article.source(),
-        short_description: article.short_description.clone(),
-        category: article.category.clone(),
-        authors: article.authors.clone(),
-        date: article.date.clone(),
-    }))
-}
-
-#[derive(Serialize)]
-pub(crate) struct Categories {
-    categories: Vec<String>,
+    crate::search::article(&index, id)
+        .map(Json)
+        .map_err(|e| (StatusCode::NOT_FOUND, e.into()))
 }
 
 pub(crate) async fn categories(State(index): State<Arc<RwLock<Index>>>) -> Json<Categories> {
-    let index = index.read().expect("index lock poisoned");
-    // ponytail: O(n) scan per call, cache in Index if it shows up in profiles
-    let distinct: BTreeSet<&str> = (0..index.len())
-        .map(|i| index.document(i as u32).article.category.as_str())
-        .filter(|c| !c.is_empty())
-        .collect();
-    Json(Categories {
-        categories: distinct.into_iter().map(String::from).collect(),
-    })
+    Json(crate::search::categories(
+        &index.read().expect("index lock poisoned"),
+    ))
 }
 
 const MAX_BATCH: usize = 1000;
