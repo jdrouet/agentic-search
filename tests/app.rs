@@ -63,18 +63,17 @@ async fn phrase_query_returns_shaped_ranked_results() {
         .map(String::as_str)
         .collect();
     keys.sort();
-    let mut expected = [
-        "id",
-        "url",
-        "headline",
-        "source",
-        "short_description",
-        "category",
+    let expected = [
         "authors",
+        "category",
         "date",
+        "headline",
+        "id",
         "score",
+        "short_description",
+        "source",
+        "url",
     ];
-    expected.sort();
     assert_eq!(keys, expected);
     let scores: Vec<f64> = results
         .iter()
@@ -120,9 +119,8 @@ async fn limit_is_clamped_and_last_page_has_no_next() {
     let total = body["pagination"]["total"].as_u64().unwrap();
     assert_eq!(body["pagination"]["limit"], 50);
     assert!(body["results"].as_array().unwrap().len() <= 50);
-    if total > 50 {
-        assert_eq!(body["pagination"]["next_offset"], 50);
-    }
+    assert!(total > 50);
+    assert_eq!(body["pagination"]["next_offset"], 50);
 
     let (_, _, body) = get("/search?q=trump&offset=100000").await;
     assert!(body["pagination"]["next_offset"].is_null());
