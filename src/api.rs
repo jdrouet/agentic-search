@@ -9,12 +9,18 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::index::Index;
+use crate::search::{Filters, Sort};
 
 #[derive(Deserialize)]
 pub(crate) struct SearchParams {
     q: Option<String>,
     limit: Option<usize>,
     offset: Option<usize>,
+    since: Option<String>,
+    until: Option<String>,
+    category: Option<String>,
+    #[serde(default)]
+    sort: Sort,
 }
 
 #[derive(Serialize)]
@@ -68,6 +74,20 @@ impl IntoResponse for ApiError {
     }
 }
 
+fn present(value: &Option<String>) -> Option<&str> {
+    value.as_deref().filter(|s| !s.is_empty())
+}
+
+fn date_param<'a>(name: &str, value: &'a Option<String>) -> Result<Option<&'a str>, ApiError> {
+    match present(value) {
+        Some(d) if !crate::load::is_date(d) => Err(ApiError {
+            code: "invalid_parameter",
+            message: format!("{name} must be a date as YYYY-MM-DD, got {d:?}"),
+        }),
+        d => Ok(d),
+    }
+}
+
 pub(crate) async fn search(
     State(index): State<Arc<RwLock<Index>>>,
     params: Result<Query<SearchParams>, QueryRejection>,
@@ -83,11 +103,19 @@ pub(crate) async fn search(
             message: "q must be a non-empty search query".into(),
         });
     }
+    let since = date_param("since", &params.since)?;
+    let until = date_param("until", &params.until)?;
+    let category = present(&params.category);
     let limit = params.limit.unwrap_or(10).clamp(1, 50);
     let offset = params.offset.unwrap_or(0);
 
     let index = index.read().expect("index lock poisoned");
-    let found = crate::search::search(&index, q, limit, offset);
+    let filters = Filters {
+        since,
+        until,
+        category,
+    };
+    let found = crate::search::search_filtered(&index, q, &filters, params.sort, limit, offset);
     let results = found
         .hits
         .iter()

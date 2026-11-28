@@ -164,6 +164,70 @@ async fn article_from_search_is_fetchable() {
     }
 }
 
+fn field<'a>(body: &'a Value, key: &str) -> Vec<&'a str> {
+    body["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r[key].as_str().unwrap())
+        .collect()
+}
+
+fn total(body: &Value) -> u64 {
+    body["pagination"]["total"].as_u64().unwrap()
+}
+
+#[tokio::test]
+async fn date_range_returns_nothing_outside() {
+    let (status, _, body) = get("/search?q=trump&since=2022-03-01&until=2022-03-31&limit=50").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(total(&body) > 0);
+    assert!(
+        field(&body, "date")
+            .iter()
+            .all(|d| ("2022-03-01"..="2022-03-31").contains(d))
+    );
+}
+
+#[tokio::test]
+async fn category_is_case_insensitive_and_total_is_filtered() {
+    let (_, _, lower) = get("/search?q=trump&category=politics&limit=2").await;
+    let (_, _, upper) = get("/search?q=trump&category=POLITICS&limit=2").await;
+    let (_, _, all) = get("/search?q=trump&limit=2").await;
+    assert!(field(&lower, "category").iter().all(|c| *c == "POLITICS"));
+    assert_eq!(total(&lower), total(&upper));
+    assert!(total(&lower) < total(&all));
+    assert!(total(&lower) > lower["results"].as_array().unwrap().len() as u64);
+    assert_eq!(lower["pagination"]["next_offset"], 2);
+}
+
+#[tokio::test]
+async fn sort_by_date_is_newest_first() {
+    let (status, _, body) = get("/search?q=trump&sort=date&limit=50").await;
+    assert_eq!(status, StatusCode::OK);
+    let dates = field(&body, "date");
+    assert!(dates.len() > 1);
+    assert!(dates.windows(2).all(|w| w[0] >= w[1]));
+}
+
+#[tokio::test]
+async fn malformed_date_is_bad_request() {
+    for (uri, name) in [
+        ("/search?q=trump&since=2022-13-01", "since"),
+        ("/search?q=trump&until=yesterday", "until"),
+    ] {
+        let (status, content_type, body) = get(uri).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
+        assert!(content_type.unwrap().starts_with("application/json"));
+        assert_eq!(body["code"], "invalid_parameter");
+        let message = body["message"].as_str().unwrap();
+        assert!(
+            message.contains("YYYY-MM-DD") && message.contains(name),
+            "{message}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn unknown_article_is_not_found() {
     let (status, content_type, body) = get("/articles/6f1c2a3e-8b4d-4e5f-9a6b-7c8d9e0f1a2b").await;
@@ -180,4 +244,22 @@ async fn malformed_article_id_is_bad_request() {
     assert!(content_type.unwrap().starts_with("application/json"));
     assert_eq!(body["code"], "invalid_id");
     assert!(body["message"].as_str().unwrap().contains("UUID"));
+}
+
+#[tokio::test]
+async fn unknown_sort_is_bad_request() {
+    let (status, content_type, body) = get("/search?q=trump&sort=newest").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(content_type.unwrap().starts_with("application/json"));
+    assert_eq!(body["code"], "invalid_parameter");
+    let message = body["message"].as_str().unwrap();
+    for word in ["sort", "relevance", "date"] {
+        assert!(message.contains(word), "{message}");
+    }
+}
+
+#[tokio::test]
+async fn unknown_params_are_ignored() {
+    let (status, _, _) = get("/search?q=trump&foo=bar").await;
+    assert_eq!(status, StatusCode::OK);
 }
