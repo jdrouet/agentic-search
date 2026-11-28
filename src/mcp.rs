@@ -1,7 +1,5 @@
 use std::sync::{Arc, RwLock};
 
-use axum::Json;
-use axum::extract::{Path, Query, State};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
@@ -10,9 +8,8 @@ use rmcp::{ServerHandler, tool, tool_handler, tool_router};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::api;
 use crate::index::Index;
-use crate::search::SearchParams;
+use crate::search::{self, SearchParams};
 
 #[derive(Clone)]
 pub(crate) struct News {
@@ -25,7 +22,7 @@ pub(crate) struct ArticleArgs {
     id: Uuid,
 }
 
-fn result<T: Serialize, E: Serialize>(r: Result<T, E>) -> CallToolResult {
+fn result<T: Serialize>(r: Result<T, search::Error>) -> CallToolResult {
     match r {
         Ok(v) => CallToolResult::structured(serde_json::to_value(v).expect("response serializes")),
         Err(e) => {
@@ -39,33 +36,31 @@ impl News {
     #[tool(
         description = "Search news articles by keywords. Results are ranked by relevance, or newest first with sort=date. Narrow with since/until and category, page with limit/offset."
     )]
-    async fn search_news(&self, Parameters(params): Parameters<SearchParams>) -> CallToolResult {
-        result(
-            api::search(State(self.index.clone()), Ok(Query(params)))
-                .await
-                .map(|Json(r)| r),
-        )
+    fn search_news(&self, Parameters(params): Parameters<SearchParams>) -> CallToolResult {
+        result(search::query(
+            &self.index.read().expect("index lock poisoned"),
+            &params,
+        ))
     }
 
     #[tool(
         description = "Fetch one article by the id from a search_news result. IDs change when the server restarts."
     )]
-    async fn get_article(
+    fn get_article(
         &self,
         Parameters(ArticleArgs { id }): Parameters<ArticleArgs>,
     ) -> CallToolResult {
-        result(
-            api::article(State(self.index.clone()), Ok(Path(id)))
-                .await
-                .map(|Json(r)| r)
-                .map_err(|(_, e)| e),
-        )
+        result(search::article(
+            &self.index.read().expect("index lock poisoned"),
+            id,
+        ))
     }
 
     #[tool(description = "List the category names accepted by the category filter of search_news.")]
-    async fn list_categories(&self) -> CallToolResult {
-        let Json(c) = api::categories(State(self.index.clone())).await;
-        result::<_, ()>(Ok(c))
+    fn list_categories(&self) -> CallToolResult {
+        result(Ok(search::categories(
+            &self.index.read().expect("index lock poisoned"),
+        )))
     }
 }
 
